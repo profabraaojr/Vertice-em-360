@@ -1,6 +1,6 @@
 # Relatório de auditoria completa: VÉRTICE
 
-Data: 27/12/2026 · Base auditada: commit `4bd44c5` (versão publicada, cache `v51`) · Ramo: `claude/auditoria-completa` (cache `v52`, **ainda não publicado**)
+Data: 27/12/2026 · Base auditada: commit `4bd44c5` (versão publicada, cache `v51`) · Ramo: `claude/auditoria-completa` (cache `v52`, publicado em 27/12/2026)
 
 ## 1. Diagnóstico geral
 
@@ -104,12 +104,12 @@ Arquivos do jogo alterados: `js/settings.js`, `js/story.js`, `js/player.js`, `js
 
 ## 8. Recomendações
 
-1. Publicar as correções depois de aprová-las e jogar a missão 4 e uma escalada de janela no endereço público.
+1. Jogar a missão 4 e escalar uma janela no endereço público.
 2. Rodar `tests/` antes de cada publicação.
 3. Decidir o balanceamento dos rifles de precisão a partir de partidas reais, não destes números de alvo parado.
 
 ## Restauração
 
-O estado anterior é o commit `4bd44c5`, que continua sendo o `main` publicado. Voltar a ele desfaz toda a auditoria.
+O estado anterior à auditoria é o commit `4bd44c5`. Voltar a ele desfaz todas as mudanças.
 
-Observação: a publicação envia o repositório inteiro, portanto este relatório e a pasta `tests/` ficarão acessíveis no site se forem para o `main`.
+Observação: a publicação envia o repositório inteiro, portanto este relatório e a pasta `tests/` estão acessíveis no site.
