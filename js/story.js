@@ -113,7 +113,7 @@ export const CAMPAIGN = [
     title: 'Olho no alto', tag: 'Tiro de precisão · ruínas',
     brief: [
       `Com ${LEADER} preso, o que resta da Crakem corre para destruir as provas guardadas num antigo templo, nas Ruínas de Aruanã. Elas comprometem a organização inteira.`,
-      'Do alto de um bloco de pedra, com o rifle de precisão, cubra o avanço dos agentes Lima, Prado e Reis. Há uma emboscada no caminho, e o atirador de elite "Agulha", de colete vermelho, faz parte dela.',
+      'Do alto de um bloco de pedra, com o rifle de precisão, cubra o avanço dos agentes Lima, Prado e Reis. Nem tudo se vê dali: desça quando precisar de outro ângulo. Há uma emboscada no caminho, e o atirador de elite "Agulha", de colete vermelho, faz parte dela.',
       'Camuflado no alto, você só é localizado por alguns segundos depois de cada disparo: escolha bem a hora de atirar.',
       'Há civis na praça. Atingir um civil encerra a missão.',
     ],
@@ -720,19 +720,22 @@ export class StoryMission {
     this.radioT = 0;
     if (line) this.radio('Central', line, 3);
     this.finish('MISSÃO CUMPRIDA', sub || '', '#6dff9e');
+    // grava já: sair durante a cena final não pode apagar a missão cumprida
+    this.report = this.results();
   }
 
   finish(title, sub, color) {
     const g = this.game;
     this.hud.prompt.classList.add('hidden');
     this.hud.wp.classList.add('hidden');
-    this.endTime = g.time;
+    this.endTime = this.clearedAt ?? g.time;
     g.phase = 'matchEnd';
     g.phaseT = this.success ? 3.6 : 3.2;
     g.announce(title, sub, 3, color, 'matchEnd', { win: this.success });
   }
 
   results() {
+    if (this.report) return this.report; // calculado e gravado na vitória
     const g = this.game;
     const p = g.player;
     const lines = [];
@@ -889,7 +892,15 @@ KINDS.hostage = {
     m.setObj('extract', saved, saved === total);
     m.setObj('crew', neutral, neutral === m.crew.length);
     if (saved === total && !m.safeSaid) { m.safeSaid = true; if (neutral < m.crew.length) m.radio('Central', 'Os três estão na viatura. Agora feche a área: ainda há criminosos soltos.', 0, 'urgent'); }
-    if (saved === total && neutral === m.crew.length) { m.win('Reféns a salvo e área sob controle.', 'Reféns a salvo e área sob controle.'); return; }
+    if (saved === total && neutral === m.crew.length) {
+      // o último rendido ainda pode ser algemado; o relógio do bônus para aqui
+      m.clearedAt ??= m.game.time;
+      const loose = m.crewStatus().surr;
+      if (loose && m.game.time - m.clearedAt < 20) {
+        if (!m.cuffSaid) { m.cuffSaid = true; m.radio('Central', 'Os três estão a salvo. Algeme quem se rendeu antes de encerrarmos.', 0, 'urgent'); }
+        m.setTimer(`ALGEME OS RENDIDOS · ${Math.ceil(20 - (m.game.time - m.clearedAt))} s`, false);
+      } else { m.win('Reféns a salvo e área sob controle.', 'Reféns a salvo e área sob controle.'); return; }
+    }
     blinkVan(m);
     if (m.ring) m.ring.material.opacity = 0.45 + Math.sin(m.game.time * 4) * 0.25;
   },
@@ -900,6 +911,8 @@ KINDS.hostage = {
     if (tied.length && !m.entered) return { pos: m.hostages[1].b.pos, label: 'Depósito' };
     if (tied.length) return { pos: tied[0].b.pos, label: 'Procure aqui' };
     if (m.hostages.some(({ b }) => b.hState === 'walk')) return { pos: m.extract, label: 'Viatura' };
+    const loose = m.clearedAt !== undefined && m.crew.find(({ b }) => b.alive && b.surrendered && !b.cuffed);
+    if (loose) return { pos: loose.b.pos, label: 'Algemar' };
     return spottedCrim(m);
   },
   legacy: (m) => ({ evidence: m.evidence }),
@@ -1290,6 +1303,14 @@ KINDS.sniper = {
       const next = route[m.waypointIdx];
       const threat = m.crew.some(({ b }) => b.alive && !b.surrendered && dist2(b.pos, next) < 15);
       const arrived = alive.every(({ b }) => dist2(b.pos, next) < 4 || b.state === 'engage');
+      // parada há muito tempo: aponta quem cobre o caminho (do alto nem todos aparecem)
+      m.stallT = threat ? (m.stallT || 0) + dt : 0;
+      if (!threat) m.blocker = null;
+      else if (m.stallT > 30 && !(m.blocker && m.blocker.alive && !m.blocker.surrendered)) {
+        m.blocker = m.crew.filter(({ b }) => b.alive && !b.surrendered).sort((a, b) => dist2(a.b.pos, next) - dist2(b.b.pos, next))[0].b;
+        m.blocker.spotted = { ...(m.blocker.spotted || {}), A: g.time + 90 };
+        m.radio('Agente Lima', 'Estamos presos: um atirador cobre o caminho. Marcamos a posição. Se não der para ver daí, desça e procure outro ângulo.', 0, 'urgent');
+      }
       if (!threat && arrived && m.waypointIdx < route.length - 1) {
         m.waypointIdx++;
         if (m.waypointIdx === route.length - 1) { m.showObj('arrive'); m.radio(alive[0].b.name, 'Templo à vista. Último trecho!', 0, 'chat'); }
@@ -1342,6 +1363,8 @@ KINDS.sniper = {
     m.setTimer(`EQUIPE · ${alive.length}/3 de pé`, alive.length < 3);
   },
   waypoint(m) {
+    const k = m.blocker;
+    if (k && k.alive && !k.surrendered) return { pos: k.pos, label: 'Bloqueio', red: true };
     if (m.marksman && m.marksman.alive && !m.marksman.surrendered && m.marksman.spotted && m.marksman.spotted.A > m.game.time - 20) return { pos: m.marksman.pos, label: 'Agulha', red: true };
     const lead = m.allies.find(({ b }) => b.alive);
     return lead ? { pos: lead.b.pos, label: lead.b.name } : null;
