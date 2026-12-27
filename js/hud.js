@@ -268,7 +268,7 @@ export class HUD {
       el.timer.classList.toggle('urgent', game.phase === 'live' && game.phaseT < 15);
     } else if (mode === 'ffa') {
       const sorted = game.combatants.slice().sort((a, b) => b.kills - a.kills);
-      const leader = sorted[0] === p ? sorted[1] : sorted[0];
+      const leader = (sorted[0] === p ? sorted[1] : sorted[0]) || p;
       this.set('ln', el.leftName, 'Você');
       this.set('lv', el.leftVal, String(p.kills));
       this.set('rn', el.rightName, sorted[0] === p ? `2º ${leader.name}` : `Líder ${leader.name}`);
