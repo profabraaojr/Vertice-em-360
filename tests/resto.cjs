@@ -13,7 +13,7 @@ const { abrir } = require('./lib.cjs');
       for (let n = 0; n < 6; n++) {
         const at = g.findSpawn(p);
         for (let k = 0; k < 8; k++) {
-          p.spawnAt(at.x, at.z, (k / 8) * Math.PI * 2); T.release();
+          p.spawnAt(at.x, at.z, (k / 8) * Math.PI * 2); p.resetView(); T.release();
           let f = 0;
           T.run(9, () => {
             T.app.input.keys.add('KeyW'); T.app.input.keys.add('ShiftLeft');

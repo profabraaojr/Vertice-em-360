@@ -138,7 +138,12 @@ export class Player extends Combatant {
         if (c.to.tree) {
           this.perch = c.to;
           game.hud.center('NA COPA', 'Camuflado até atirar. Pule para descer.', 3);
-        } else this.crouching = !world.canStand(this, STAND_H);
+        } else {
+          this.crouching = !world.canStand(this, STAND_H);
+          // sob uma verga (janela), o corpo já termina encolhido: de pé por um quadro, a colisão
+          // empurraria o jogador para dentro da parede ao lado
+          if (this.crouching) { this.crouchT = 1; this.height = CROUCH_H; }
+        }
       }
     } else if (this.perch) {
       this.vel.x = this.vel.y = this.vel.z = 0;
