@@ -287,7 +287,7 @@ body.touch #killfeed { top: 50px; right: calc(10px + env(safe-area-inset-right, 
 body.touch #health-box { left: calc(50% - 176px); top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 100px; }
 body.touch #hp-value { font-size: 18px; min-width: 34px; }
 body.touch .hp-label { display: none; }
-body.touch #protect { font-size: 9px; letter-spacing: 0.1em; white-space: nowrap; }
+body.touch #protect { font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; }
 body.touch #ammo-box { right: auto; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 0; text-align: center; }
 body.touch #weapon-slots, body.touch #weapon-cat { display: none; }
 body.touch .wpn { justify-content: center; }
@@ -593,6 +593,15 @@ body.story #topbar, body.story #train-stats, body.story #scoreboard { display: n
 .st-wp i { width: 12px; height: 12px; border: 2px solid #ffd166; transform: rotate(45deg); }
 body.touch .st-obj { top: calc(110px + env(safe-area-inset-top, 0px)); width: 220px; font-size: 12px; padding: 6px 8px; transform: scale(0.9); transform-origin: top left; }
 body.touch .st-radio { bottom: 70px; font-size: 13px; }
+/* história no toque: objetivos, vento e falas fora da área dos botões */
+@media (orientation: landscape) {
+  body.touch .st-obj { left: calc(128px + env(safe-area-inset-left, 0px)); top: calc(8px + env(safe-area-inset-top, 0px)); }
+  body.touch .st-radio { max-width: 38vw; font-size: 12px; }
+}
+@media (orientation: portrait) {
+  body.touch .st-radio { bottom: auto; top: 30%; }
+  body.touch.story #wind-hud { right: calc(84px + env(safe-area-inset-right, 0px)); }
+}
 
 /* modo história: missões 2 a 4 */
 .st-obj li.bonus { color: var(--muted); }
@@ -677,7 +686,7 @@ body.touch.scoped #ammo-box { opacity: 0; }
 #wind-hud[data-level="3"] .wh-info em.on, #wind-hud[data-level="3"] .wh-dial i { background: #ff6b5b; border-bottom-color: #ff6b5b; }
 #wind-hud[data-level="3"] .wh-dial i { background: none; }
 body.touch #wind-hud { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: auto; top: calc(62px + env(safe-area-inset-top, 0px)); transform: scale(0.85); transform-origin: top right; }
-body.story #wind-hud { bottom: 100px; }
+body.story:not(.touch) #wind-hud { bottom: 100px; }
 .specs > div:nth-child(-n+3) { grid-column: 1 / -1; }
 
 #mp-name.bad { border-color: #ff8a7a; }
@@ -886,7 +895,7 @@ body.touch .tr-turn button { min-width: 36px; height: 34px; }
 .train-card .gr-cap, .train-card .gr-read { font-size: 12px; margin: 8px 0 2px; color: var(--muted); }
 .train-card .gr-read { color: var(--text); min-height: 2.9em; font-variant-numeric: tabular-nums; }
 .gr-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; }
-.gr-plot text { fill: var(--muted); font-size: 9.5px; }
+.gr-plot text { fill: var(--muted); font-size: 10px; }
 .gr-lane { fill: rgba(255, 255, 255, 0.07); }
 .gr-grid { stroke: var(--line); }
 .gr-axis, .gr-cross { stroke: var(--line-strong); }
