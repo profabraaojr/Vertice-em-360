@@ -27,10 +27,10 @@ export const BOT_NAMES = [
 
 // Parâmetros por dificuldade. aimError em graus, reaction em segundos.
 export const DIFFICULTY = {
-  recruta: { label: 'Recruta', reaction: 0.8, aimError: 7.5, turnSpeed: 3.2, burst: [2, 4], headChance: 0.05, viewDist: 38, accuracyGain: 0.5, recoilControl: 0.2, stopToShoot: false, strafeChance: 0.35 },
-  soldado: { label: 'Soldado', reaction: 0.52, aimError: 4.6, turnSpeed: 4.8, burst: [3, 6], headChance: 0.15, viewDist: 55, accuracyGain: 0.9, recoilControl: 0.45, stopToShoot: false, strafeChance: 0.55 },
-  veterano: { label: 'Veterano', reaction: 0.34, aimError: 2.8, turnSpeed: 7, burst: [4, 8], headChance: 0.3, viewDist: 70, accuracyGain: 1.5, recoilControl: 0.65, stopToShoot: true, strafeChance: 0.7 },
-  elite: { label: 'Elite', reaction: 0.21, aimError: 1.6, turnSpeed: 10, burst: [5, 10], headChance: 0.5, viewDist: 90, accuracyGain: 2.2, recoilControl: 0.85, stopToShoot: true, strafeChance: 0.85 },
+  recruta: { label: 'Recruta', reaction: 0.8, aimError: 7.5, turnSpeed: 3.2, burst: [2, 4], headChance: 0.05, viewDist: 38, accuracyGain: 0.5, recoilControl: 0.2, stopToShoot: false, strafeChance: 0.35, grenade: 0 },
+  soldado: { label: 'Soldado', reaction: 0.52, aimError: 4.6, turnSpeed: 4.8, burst: [3, 6], headChance: 0.15, viewDist: 55, accuracyGain: 0.9, recoilControl: 0.45, stopToShoot: false, strafeChance: 0.55, grenade: 0.02 },
+  veterano: { label: 'Veterano', reaction: 0.34, aimError: 2.8, turnSpeed: 7, burst: [4, 8], headChance: 0.3, viewDist: 70, accuracyGain: 1.5, recoilControl: 0.65, stopToShoot: true, strafeChance: 0.7, grenade: 0.035 },
+  elite: { label: 'Elite', reaction: 0.21, aimError: 1.6, turnSpeed: 10, burst: [5, 10], headChance: 0.5, viewDist: 90, accuracyGain: 2.2, recoilControl: 0.85, stopToShoot: true, strafeChance: 0.85, grenade: 0.05 },
 };
 
 /*
@@ -369,6 +369,24 @@ export const WEAPONS = {
     bot: { pref: 25 },
     desc: 'Lança um foguete com tempo de voo e explosão em área; o dano cai com a distância do centro e atinge também quem dispara muito perto. Um foguete por recarga.',
   },
+  // granadas de mão: uma de cada por vida (js/granadas.js)
+  pinha: {
+    id: 'pinha', name: 'Pinha', caliber: 'Granada de mão', category: 'Granada de fragmentação', slot: 'extra', nade: true, fuse: 3.2,
+    damage: 130, headMult: 1, legMult: 1, rpm: 60, auto: false, pellets: 1, mag: 1, reserve: 0, reload: 1,
+    spread: 0, moveSpread: 0, recoil: 0, recoilH: 0, range: 20, minFalloff: 1, speed: 1,
+    rocket: { radius: 7, minDamage: 8, self: 0.8 },
+    sound: { freq: 420, low: 70, decay: 0.16, gain: 0.85, tail: 0.25 },
+    model: { type: 'granada' },
+    desc: 'Corpo de ferro em gomos. Quica no chão e nas paredes e explode 3,2 segundos depois do lançamento. O dano cai com a distância, atinge também quem lançou e não atravessa paredes.',
+  },
+  neblina: {
+    id: 'neblina', name: 'Neblina', caliber: 'Granada de mão', category: 'Granada de fumaça', slot: 'extra', nade: true, fuse: 1.6,
+    damage: 0, headMult: 1, legMult: 1, rpm: 60, auto: false, pellets: 1, mag: 1, reserve: 0, reload: 1,
+    spread: 0, moveSpread: 0, recoil: 0, recoilH: 0, range: 20, minFalloff: 1, speed: 1,
+    sound: { freq: 420, low: 70, decay: 0.16, gain: 0.85, tail: 0.25 },
+    model: { type: 'granada' },
+    desc: 'Solta uma cortina de cerca de sete metros de largura por uns 15 segundos. Ninguém enxerga através dela, nem os bots. Serve para atravessar um corredor ou recuar.',
+  },
   // granada do lança-granadas acoplável: não aparece no arsenal, só existe com o acessório
   gl40: {
     id: 'gl40', name: 'Granada acoplada', caliber: 'Granada de haste', category: 'Acessório', slot: 'extra',
@@ -456,10 +474,12 @@ export const heavyAllowed = (mode) => mode === 'story' || mode === 'training';
 // arma pesada fora do modo história e do treino: volta para o rifle padrão
 export const safePrimary = (id, mode) => (WEAPONS[id] && WEAPONS[id].heavy && !heavyAllowed(mode) ? 'tempest' : id);
 export const SECONDARY_IDS = ['vp9', 'guara', 'flecha', 'cobalto', 'brasa', 'trovao'];
+export const NADE_IDS = ['pinha', 'neblina'];
 export const MELEE_IDS = ['katana', 'nodachi', 'baioneta', 'moreia'];
 
 // Barras de atributos (0..1) para a tela de seleção de armas.
 export function weaponStats(def) {
+  if (def.nade) return def.rocket ? { Dano: Math.min(1, def.damage / 140), 'Área': def.rocket.radius / 8, Alcance: 0.6 } : { Cobertura: 0.9, 'Duração': 0.75, Alcance: 0.6 };
   if (def.melee) {
     return {
       Dano: Math.min(1, def.damage / 140),

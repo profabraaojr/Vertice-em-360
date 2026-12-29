@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildGun, gunEnvironment } from './guns.js';
 import { makeCharacter } from './models.js';
 import { WEAPONS } from './config.js';
+import { buildGrenade } from './granadas.js';
 
 export class WeaponPreview {
   constructor(renderer) {
@@ -29,7 +30,7 @@ export class WeaponPreview {
   modelFor(def) {
     const id = def.key || def.id;
     if (this.models.has(id)) return this.models.get(id);
-    const gun = buildGun(def);
+    const gun = def.nade ? { group: buildGrenade(def.id) } : buildGun(def);
     const box = new THREE.Box3().setFromObject(gun.group);
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());

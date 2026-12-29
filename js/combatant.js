@@ -43,6 +43,7 @@ export class Combatant {
     this.deathTime = 0;
     this.switchT = 0;
     this.loadout = { primary: null, secondary: 'vp9', melee: 'katana' };
+    this.nades = { pinha: 1, neblina: 1 };
     this._hb = [
       { part: 'head', min: [0, 0, 0], max: [0, 0, 0] },
       { part: 'body', min: [0, 0, 0], max: [0, 0, 0] },
@@ -111,6 +112,7 @@ export class Combatant {
     this.height = STAND_H;
     this.onGround = true;
     this.lastAttacker = null;
+    this.nades = { pinha: 1, neblina: 1 };
     for (const w of [this.weapons.primary, this.weapons.secondary, this.weapons.melee]) if (w) w.refill();
     this.slot = this.weapons.primary ? 'primary' : 'secondary';
     this.switchT = 0;

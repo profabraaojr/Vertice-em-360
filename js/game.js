@@ -14,6 +14,7 @@ import { randomFit } from './acessorios.js';
 import { TEAMS, FFA_COLORS, BOT_NAMES, WEAPONS, PRIMARY_IDS, SECONDARY_IDS, MELEE_IDS, safePrimary, storyKit } from './config.js';
 import { BulletCam } from './bulletcam.js';
 import { Ordnance, HeavyPickups } from './ordnance.js';
+import { Grenades } from './granadas.js';
 import { settings } from './settings.js';
 import { cellToWorld } from './map.js';
 import { DEG, rand, pick, shuffle, clamp, lerp, damp, rayAABB, release } from './utils.js';
@@ -79,6 +80,7 @@ export class Game {
     this.windHud = new WindIndicator();
     this.socks = [];
     this.ordnance = new Ordnance(this); // foguetes e explosões
+    this.grenades = new Grenades(this); // granadas de mão e cortinas de fumaça
     this.pickups = null; // foto do professor (minigun) e caixa de armamento (bazuca)
   }
 
@@ -86,7 +88,7 @@ export class Game {
   // visão normal; ao voltar, o jogador reabre a luneta com o botão direito.
   closeScope() {
     const p = this.player;
-    if (p) { p.zoomLevel = 0; p.ads = 0; }
+    if (p) { p.zoomLevel = 0; p.ads = 0; p.nadeAim = null; }
     this.scopeT = 0;
     this.currentFov = settings.fov;
     if (this.camera) { this.camera.fov = settings.fov; this.camera.updateProjectionMatrix(); }
@@ -242,6 +244,7 @@ export class Game {
     if (this.cine) { this.cine.close(); this.cine = null; }
     if (this.pickups) { this.pickups.dispose(); this.pickups = null; }
     this.ordnance.clear();
+    this.grenades.clear();
     for (const c of this.combatants) { c.heavy = null; c.heavyPrev = null; }
     for (const s of this.socks) s.dispose();
     this.socks = [];
@@ -923,6 +926,7 @@ export class Game {
     if (this.story) this.story.update(dt);
     if (this.training) this.training.update(dt);
     this.ordnance.update(dt);
+    this.grenades.update(dt);
     if (this.pickups) this.pickups.update(dt);
     for (const c of this.combatants) {
       if (c.pendingMelee) {
@@ -949,7 +953,7 @@ export class Game {
         if (!c.alive || !this.isEnemy(p, c)) continue;
         const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z;
         const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(-dx, -dz) - p.yaw), Math.cos(Math.atan2(-dx, -dz) - p.yaw)));
-        if (ang < 0.9 && this.world.clear(_o.x, _o.y, _o.z, c.pos.x, c.pos.y + 1.4, c.pos.z)) this.markSpotted(c, p);
+        if (ang < 0.9 && this.world.clear(_o.x, _o.y, _o.z, c.pos.x, c.pos.y + 1.4, c.pos.z) && !this.grenades.covered(_o.x, _o.y, _o.z, c.pos.x, c.pos.y + 1.4, c.pos.z)) this.markSpotted(c, p);
       }
     }
 
@@ -987,7 +991,7 @@ export class Game {
       speed: p.speed, sprint: p.sprinting, sprintBlend: p.sprintBlend, ads: Math.max(p.ads, Math.min(1, this.scopeT * 1.6)), crouch: p.crouchT > 0.5,
       reload: p.weapon.reloading ? p.weapon.reloadProgress : null,
       mdx: this.input.mouse.dx, mdy: this.input.mouse.dy, onGround: p.onGround,
-      scoped: this.scopeT > 0.62, alive: p.alive, empty: p.weapon.mag === 0 && !p.weapon.def.melee, spin: p.weapon.spinT || 0, gl: p.weapon.gl,
+      scoped: this.scopeT > 0.62, alive: p.alive, empty: p.weapon.mag === 0 && !p.weapon.def.melee, spin: p.weapon.spinT || 0, gl: p.weapon.gl, nade: p.alive ? p.nadeAim : null, nadeKind: p.nadeKind, nadeT: p.nadeT,
     });
     if (!p.alive || !p.weapon.def.spin) this.audio.spin(0);
     this.updateLaser(p, def);

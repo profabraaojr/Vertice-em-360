@@ -111,6 +111,12 @@ export function gameSink(app) {
   };
 }
 
+// botões das granadas: só aparecem enquanto houver o que lançar
+function nadeCtx(app) {
+  const g = app.game, p = g && g.player, on = !!(p && p.alive && p.nades && g.config && g.grenades.allowed);
+  return { pinha: on && (p.nades.pinha > 0 || p.nadeAim === 'pinha'), neblina: on && (p.nades.neblina > 0 || p.nadeAim === 'neblina') };
+}
+
 export class TouchControls {
   /*
    * opts: container (elemento), sink, getSize() -> { W, H, insets }, getLayout(), ctx() -> { night, net },
@@ -122,7 +128,7 @@ export class TouchControls {
     this.sink = opts.sink || gameSink(app);
     this.getSize = opts.getSize || (() => ({ W: window.innerWidth, H: window.innerHeight, insets: readSafeInsets() }));
     this.getLayout = opts.getLayout || activeLayout;
-    this.ctx = opts.ctx || (() => ({ night: !!(app.map && app.map.night), net: !!(app.net && app.net.active), story: !!(app.game && app.game.story), gl: !!(app.game && app.game.player && app.game.player.alive && app.game.player.weapon && app.game.player.weapon.gl > 0), act: !!(app.game && (app.game.story || (app.game.pickups && app.game.pickups.near))) }));
+    this.ctx = opts.ctx || (() => ({ night: !!(app.map && app.map.night), net: !!(app.net && app.net.active), story: !!(app.game && app.game.story), gl: !!(app.game && app.game.player && app.game.player.alive && app.game.player.weapon && app.game.player.weapon.gl > 0), ...nadeCtx(app), act: !!(app.game && (app.game.story || (app.game.pickups && app.game.pickups.near))) }));
     this.toLocal = opts.toLocal || ((x, y) => ({ x, y }));
     this.onEvent = opts.onEvent || null;
     this.isGame = !opts.container;
@@ -346,7 +352,11 @@ export class TouchControls {
         break;
       }
       default:
-        if (c.kind === 'hold') { if (c.press) s.press(c.key); s.keyDown(c.key); }
+        if (c.kind === 'hold') {
+          if (c.press) s.press(c.key);
+          s.keyDown(c.key);
+          if (c.aim) Object.assign(t, { look: true, x: p.x, y: p.y, k: 1.7 * (settings.touchSens || 1) });
+        }
         else if (c.kind === 'toggle') {
           const on = !this.toggles[cmd];
           this.setToggle(cmd, on);

@@ -431,7 +431,7 @@ export class StoryMission {
     const dx = b.pos.x - _v.x, dy = b.pos.y + h - _v.y, dz = b.pos.z - _v.z, d = Math.hypot(dx, dy, dz);
     if (d > range) return false;
     if (d > 0.8 && (dx * -Math.sin(p.yaw) * Math.cos(p.pitch) + dy * Math.sin(p.pitch) + dz * -Math.cos(p.yaw) * Math.cos(p.pitch)) / d < dot) return false;
-    return this.game.world.clear(_v.x, _v.y, _v.z, b.pos.x, b.pos.y + h, b.pos.z);
+    return this.game.world.clear(_v.x, _v.y, _v.z, b.pos.x, b.pos.y + h, b.pos.z) && !this.game.grenades.covered(_v.x, _v.y, _v.z, b.pos.x, b.pos.y + h, b.pos.z);
   }
 
   setTimer(text, danger) {
@@ -1162,7 +1162,7 @@ KINDS.capture = {
     // fuga: com o alarme e o agente por perto, ou ao vê-lo
     if (!L.fleeing && !L.surrendered && L.alive) {
       const near = dist2(p.pos, L.pos) < 26;
-      const sees = dist2(p.pos, L.pos) < 30 && g.world.clear(L.pos.x, 1.6, L.pos.z, p.pos.x, 1.4, p.pos.z);
+      const sees = dist2(p.pos, L.pos) < 30 && g.world.clear(L.pos.x, 1.6, L.pos.z, p.pos.x, 1.4, p.pos.z) && !g.grenades.covered(L.pos.x, 1.6, L.pos.z, p.pos.x, 1.4, p.pos.z);
       if ((m.alarm && near) || (sees && p.alive)) {
         L.fleeing = true;
         L.ctrl = (dt2, game) => {

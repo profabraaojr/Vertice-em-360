@@ -5,6 +5,7 @@ import { fabric } from './materiais.js';
 import { damp, lerp, clamp } from './utils.js';
 import { muzzleFlash } from './textures.js';
 import { camoTexture } from './profiles.js';
+import { buildGrenade } from './granadas.js';
 import { Arms, Sleeve, loadGloves, reloadPose, newReload, moveParts } from './arms.js';
 import { FistArms } from './manoplas.js';
 import { buildHand, handMaterials, mirrorX, sdBox, sdTiltBox, sdUnion } from './hands.js';
@@ -241,6 +242,13 @@ function buildHands(type, gun) {
   return { main, onPump };
 }
 
+const _nE = new THREE.Euler(), _nP = new THREE.Vector3(), _nQ = new THREE.Quaternion(), _nS = new THREE.Vector3(), _nM = new THREE.Matrix4(), _nW = new THREE.Vector3(), _nC = new THREE.Vector3();
+function sleeveCloth() {
+  const m = SLEEVE ? SLEEVE.clone() : new THREE.MeshStandardMaterial({ map: camoTexture('mata'), roughness: 0.95 });
+  if (m.map) m.color.setScalar(0.55);
+  return fabric(m);
+}
+
 export class ViewModel {
   constructor() {
     this.scene = new THREE.Scene();
@@ -355,6 +363,38 @@ export class ViewModel {
     this.fill.intensity = this.current && this.current.rig ? 1.5 * f : 0;
   }
 
+  // Mão que segura e lança a granada, enquanto a arma desce.
+  updateNade(dt, s) {
+    const on = !!s.nade || s.nadeT > 0;
+    this.nadeK = damp(this.nadeK || 0, on ? 1 : 0, on ? 12 : 9, dt);
+    const show = this.gloves && on && s.alive;
+    if (!show) { if (this.nade) this.nade.root.visible = false; return; }
+    if (!this.nade || this.nade.look !== this.lookKey) {
+      if (this.nade) this.nade.root.removeFromParent();
+      const root = new THREE.Group(), hand = this.gloves.mesh.d(), sleeve = new Sleeve(sleeveCloth(), 31), items = {};
+      root.add(hand, sleeve.mesh);
+      for (const id of ['pinha', 'neblina']) { items[id] = buildGrenade(id); items[id].traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); items[id].matrixAutoUpdate = false; root.add(items[id]); }
+      this.root.add(root);
+      this.nade = { root, hand, sleeve, items, look: this.lookKey };
+    }
+    const n = this.nade, t = s.nade ? 0 : clamp(1 - s.nadeT / 0.55, 0, 1), k = this.nadeK, tall = this.tall;
+    n.root.visible = true;
+    // segurando: braço erguido ao lado do rosto; ao soltar, o braço chicoteia para a frente e desce
+    const go = Math.min(1, t / 0.35), e = go * go * (3 - 2 * go), down = clamp((t - 0.4) / 0.6, 0, 1);
+    _nE.set(0.25 - 1.15 * e, 0.35 - 0.25 * e, -0.28 + 0.2 * e);
+    _nP.set(lerp(0.13, 0.06, tall) - 0.07 * e, -0.125 + 0.08 * e - 0.3 * (1 - k) - 0.45 * down * down + Math.sin(this.idle * 1.7) * 0.002, -0.42 - 0.16 * e);
+    n.hand.matrix.compose(_nP, _nQ.setFromEuler(_nE), _nS.setScalar(1));
+    n.hand.matrixWorldNeedsUpdate = true;
+    for (const id in n.items) {
+      const it = n.items[id];
+      it.visible = id === s.nadeKind && t < 0.3;
+      it.matrix.copy(n.hand.matrix).multiply(_nM.makeRotationX(-0.28)).multiply(_nM.makeTranslation(-0.004, -0.03, 0.028)); it.matrixWorldNeedsUpdate = true;
+    }
+    _nW.copy(this.gloves.wrist.d).applyMatrix4(n.hand.matrix);
+    _nC.set(0.61, -0.68, 0.41).transformDirection(n.hand.matrix);
+    n.sleeve.update(_nW.addScaledVector(_nC, 0.012), _nC, _nS.set(0.3, -0.42, 0.12), _nP.set(0.8, -0.6, 0));
+  }
+
   modelFor(def) {
     const id = def.key || def.id;
     if (this.models.has(id)) return this.models.get(id);
@@ -367,11 +407,6 @@ export class ViewModel {
     const blade = t === 'katana' || t === 'nodachi';
     const rig = this.gloves && RIG[t];
     let arms = null, fists = null;
-    const sleeveCloth = () => {
-      const m = SLEEVE ? SLEEVE.clone() : new THREE.MeshStandardMaterial({ map: camoTexture('mata'), roughness: 0.95 });
-      if (m.map) m.color.setScalar(0.55);
-      return fabric(m);
-    };
     if (t === 'gauntlet') {
       const m = sleeveCloth();
       fists = new FistArms(gun, [new Sleeve(m, 11), new Sleeve(m, 23)], m);
@@ -593,6 +628,8 @@ export class ViewModel {
     const sw = 1 - this.switchT;
     const swe = sw * sw;
     py -= 0.25 * swe; rx -= 0.9 * swe;
+    this.updateNade(dt, s);
+    py -= 0.42 * this.nadeK; px += 0.05 * this.nadeK; rx -= 0.7 * this.nadeK;
 
     // facas: guarda curta; corte lateral no golpe leve e estocada no pesado
     if (type === 'knife') {

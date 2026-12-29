@@ -126,7 +126,8 @@ export class Smoke {
     const p = this.free.pop();
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
     p.life = life; p.t = 0; p.s0 = s0; p.s1 = s1; p.r = cor.r; p.g = cor.g; p.b = cor.b; p.a = a;
-    p.drag = drag; p.rise = rise; p.heat = 0; // brasa: a nuvem nasce acesa e esfria
+    p.drag = drag; p.rise = rise; p.heat = 0; p.hold = false; // hold: cortina, sustenta a densidade até perto do fim
+    // brasa: a nuvem nasce acesa e esfria
     p.sun = L.sun; p.lamp = L.lamp; p.cap = L.cap;
     p.sopro = L.sun ? sopro : sopro * 0.25; // dentro dos prédios quase não venta
     p.rot = Math.random() * 6.283; p.spin = (Math.random() - 0.5) * 0.7; p.seed = Math.random();
@@ -146,15 +147,15 @@ export class Smoke {
       const p = L[i];
       p.t += dt;
       if (p.t >= p.life) { this.free.push(p); continue; }
-      const k = p.t / p.life, dr = Math.exp(-p.drag * dt), w = Math.min(1, p.t * 1.2) * p.sopro * 0.35;
+      const k0 = p.t / p.life, k = p.hold ? Math.max(0, (k0 - 0.82) / 0.18) : k0, dr = Math.exp(-p.drag * dt), w = Math.min(1, p.t * 1.2) * p.sopro * 0.35;
       p.vx *= dr; p.vy = p.vy * dr + p.rise * dt; p.vz *= dr;
       p.x += (p.vx + this.wind.x * w) * dt; p.y += p.vy * dt; p.z += (p.vz + this.wind.z * w) * dt;
-      const s = p.s0 + (p.s1 - p.s0) * (1 - Math.exp(-3.2 * k)) * 1.04; // abre rápido e depois devagar
+      const s = p.s0 + (p.s1 - p.s0) * (1 - Math.exp(-3.2 * (p.hold ? Math.min(1, k0 * 5) : k))) * 1.04; // abre rápido e depois devagar
       p.y = Math.max(s * 0.3, Math.min(p.y, p.cap - s * 0.45));
       p.rot += p.spin * dt;
       const o = n * STRIDE;
       b[o] = p.x; b[o + 1] = p.y; b[o + 2] = p.z; b[o + 3] = s;
-      b[o + 4] = p.r; b[o + 5] = p.g; b[o + 6] = p.b; b[o + 7] = p.a * Math.min(1, p.t / 0.05) * Math.pow(1 - k, 0.8);
+      b[o + 4] = p.r; b[o + 5] = p.g; b[o + 6] = p.b; b[o + 7] = p.a * Math.min(1, p.t / (p.hold ? 0.5 : 0.05)) * Math.pow(1 - k, 0.8);
       b[o + 8] = p.rot; b[o + 9] = p.seed; b[o + 10] = k; b[o + 11] = p.sun; b[o + 12] = p.lamp + (p.heat && p.heat * Math.exp(-p.t * 5.5));
       L[n++] = p;
     }

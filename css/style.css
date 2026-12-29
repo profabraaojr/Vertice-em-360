@@ -931,3 +931,7 @@ body.touch .opt.check { min-height: 40px; }
 }
 body.touch .swatches { flex-wrap: wrap; }
 body.touch .swatches button, body.touch .pf-row .swatches button { width: 40px; height: 40px; }
+
+/* granadas de mão */
+.slot.nade.spent { opacity: 0.35; text-decoration: line-through; }
+@media (min-width: 900px) { .lo-detail { position: sticky; top: 0; align-self: start; } } /* a ficha acompanha a lista rolada */

@@ -228,7 +228,7 @@ export class HUD {
       hb.fill.style.width = `${Math.round((w.heat || 0) * 100)}%`;
       hb.label.textContent = w.overheated ? 'SUPERAQUECIDA' : w.spinT < 0.98 ? 'GIRE OS CANOS' : 'CANOS';
     } else if (hb.root) hb.root.classList.add('hidden');
-    const slotsKey = `${p.weapons.primary?.def.id}|${p.weapons.secondary?.def.id}|${p.weapons.melee?.def.id}|${p.slot}`;
+    const slotsKey = `${p.weapons.primary?.def.id}|${p.weapons.secondary?.def.id}|${p.weapons.melee?.def.id}|${p.slot}|${p.nades.pinha}${p.nades.neblina}|${p.nadeAim || ''}|${game.grenades.allowed}`;
     if (this.cache.slots !== slotsKey) {
       this.cache.slots = slotsKey;
       el.slots.innerHTML = '';
@@ -239,6 +239,13 @@ export class HUD {
         d.className = `slot${p.slot === s ? ' active' : ''}`;
         d.innerHTML = `<b>${k}</b><span></span>`;
         d.querySelector('span').textContent = ww.def.name;
+        el.slots.appendChild(d);
+      });
+      if (game.grenades.allowed) [['pinha', '4'], ['neblina', '5']].forEach(([id, k]) => {
+        const d = document.createElement('div');
+        d.className = `slot nade${p.nadeAim === id ? ' active' : ''}${p.nades[id] > 0 ? '' : ' spent'}`;
+        d.innerHTML = `<b>${k}</b><span></span>`;
+        d.querySelector('span').textContent = id === 'pinha' ? 'Pinha' : 'Neblina';
         el.slots.appendChild(d);
       });
     }
@@ -297,7 +304,8 @@ export class HUD {
         const t = this.spectateTarget;
         hint = t ? `Observando ${t.name} · clique para alternar` : 'Aguardando o fim da rodada';
       } else hint = `Renascendo em ${Math.max(0, p.respawnTimer).toFixed(1)} s`;
-    } else if (def.melee && game.time - (p.switchTime || -10) < 3.5) hint = 'Esquerdo: corte · Direito: golpe pesado · pelas costas causa o dobro';
+    } else if (p.nadeAim) hint = document.body.classList.contains('touch') ? 'Arraste para mirar · solte para lançar' : 'Solte para lançar · botão direito desiste';
+    else if (def.melee && game.time - (p.switchTime || -10) < 3.5) hint = 'Esquerdo: corte · Direito: golpe pesado · pelas costas causa o dobro';
     else if (mode === 'team' && game.phase === 'freeze') hint = '[B] Seleção de armas';
     else if (w.mag === 0 && !w.reloading && w.reserve === 0 && !w.infinite) hint = 'Sem munição · troque de arma [Q]';
     this.set('hint', el.hint, hint);

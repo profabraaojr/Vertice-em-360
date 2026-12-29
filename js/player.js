@@ -29,6 +29,7 @@ export class Player extends Combatant {
   get fits() { return settings.loadout.fit; }
 
   resetView() {
+    this.nadeAim = null; this.nadeT = 0;
     this.climb = null;
     this.perch = null;
     this.recoilPitch = 0;
@@ -55,7 +56,7 @@ export class Player extends Combatant {
   update(dt, input, game) {
     const world = game.world;
     const canMove = game.canMove(this);
-    const canShoot = game.canShoot(this);
+    const mayShoot = game.canShoot(this);
     const w = this.weapon;
     const def = w.def;
 
@@ -78,6 +79,26 @@ export class Player extends Combatant {
       const i = order.indexOf(this.slot);
       this.switchTo(order[(i + (input.mouse.wheel > 0 ? 1 : order.length - 1)) % order.length], game);
     }
+
+    // ---- granadas: segurar mostra a trajetória, soltar lança, botão direito desiste ----
+    if (this.nadeT > 0) this.nadeT -= dt;
+    if (game.inputBlocked || !mayShoot || this.climb) this.nadeAim = null;
+    else if (this.nadeAim) {
+      const key = this.nadeAim === 'pinha' ? 'Digit4' : 'Digit5';
+      if (input.mouse.rightPressed) { this.nadeAim = null; input.mouse.right = input.mouse.rightPressed = false; }
+      else if (!input.down(key)) {
+        if (game.grenades.playerThrow(this, this.nadeAim)) { this.nadeKind = this.nadeAim; this.nadeT = 0.55; this.switchT = Math.max(this.switchT, 0.5); }
+        this.nadeAim = null;
+      }
+    } else if (this.switchT <= 0 && game.grenades.allowed) for (const [key, id] of [['Digit4', 'pinha'], ['Digit5', 'neblina']]) if (input.justPressed(key)) {
+      if (!(this.nades[id] > 0)) { game.audio.dryFire(); continue; }
+      this.nadeAim = this.nadeKind = id;
+      w.cancelReload(); this.zoomLevel = 0;
+      game.audio.nadePin();
+      break;
+    }
+
+    const canShoot = mayShoot && !this.nadeAim && !(this.nadeT > 0);
 
     // ---- agachar ----
     const wantCrouch = input.down('KeyC') || input.down('ControlLeft') || !!this.perch;

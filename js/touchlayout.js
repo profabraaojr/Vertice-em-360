@@ -7,7 +7,7 @@
 // Input usado por teclado e mouse.
 import { settings, saveSettings } from './settings.js';
 
-export const LAYOUT_VERSION = 3;
+export const LAYOUT_VERSION = 4;
 export const MIN_TOUCH_PX = 44; // área mínima de toque recomendada (Apple e Google)
 
 // ---------------------------------------------------------------- comandos reais do jogo
@@ -31,6 +31,8 @@ export const COMMANDS = {
   last: { label: 'Última arma', short: 'ÚLTIMA', kind: 'tap', key: 'KeyQ' },
   inspect: { label: 'Inspecionar a arma', short: 'INSPEC.', kind: 'tap', key: 'KeyF' },
   gl: { label: 'Lançar granada (com o lança-granadas)', short: 'GRANADA', kind: 'tap', key: 'KeyG', when: 'gl' },
+  pinha: { label: 'Granada de fragmentação (segurar mira, soltar lança)', short: 'PINHA', kind: 'hold', key: 'Digit4', press: true, aim: true, when: 'pinha' },
+  neblina: { label: 'Granada de fumaça (segurar mira, soltar lança)', short: 'FUMAÇA', kind: 'hold', key: 'Digit5', press: true, aim: true, when: 'neblina' },
   nv: { label: 'Visão noturna (mapa noturno)', short: 'NV', kind: 'tap', key: 'KeyX', when: 'night' },
   interact: { label: 'Interagir · voz de prisão (modo história) · pegar arma pesada', short: 'AÇÃO', kind: 'hold', key: 'KeyE', press: true, when: 'act' },
   loadout: { label: 'Armas (inventário)', short: 'ARMAS', kind: 'tap', key: 'KeyB' },
@@ -60,6 +62,8 @@ function classic() {
     el('swap', 0.69, 0.62, 0.63, 0.63, 0.145),
     el('interact', 0.79, 0.36, 0.66, 0.5, 0.13),
     el('gl', 0.565, 0.7, 0.44, 0.64, 0.14),
+    el('pinha', 0.605, 0.43, 0.44, 0.715, 0.14),
+    el('neblina', 0.705, 0.43, 0.29, 0.64, 0.13),
     el('fire', 0.065, 0.5, 0.11, 0.56, 0.17, { opacity: 0.7 }),
     el('pause', 0.975, 0.075, 0.93, 0.15, 0.1, small),
     el('fs', 0.905, 0.075, 0.93, 0.21, 0.1, small),
@@ -82,6 +86,8 @@ function compact() {
     el('swap', 0.765, 0.71, 0.88, 0.59, 0.12),
     el('interact', 0.83, 0.47, 0.7, 0.58, 0.115),
     el('gl', 0.665, 0.77, 0.5, 0.72, 0.12),
+    el('pinha', 0.655, 0.54, 0.52, 0.8, 0.12),
+    el('neblina', 0.745, 0.54, 0.56, 0.645, 0.115),
     el('pause', 0.975, 0.07, 0.93, 0.15, 0.09, small),
     el('fs', 0.915, 0.07, 0.93, 0.205, 0.09, small),
     el('board', 0.855, 0.07, 0.93, 0.26, 0.09, small),
@@ -102,6 +108,8 @@ function ergonomic() {
     el('reload', 0.765, 0.47, 0.72, 0.6, 0.155),
     el('interact', 0.79, 0.27, 0.62, 0.5, 0.14),
     el('gl', 0.52, 0.72, 0.44, 0.56, 0.15),
+    el('pinha', 0.58, 0.36, 0.41, 0.72, 0.15),
+    el('neblina', 0.675, 0.36, 0.28, 0.56, 0.14),
     el('primary', 0.62, 0.9, 0.12, 0.64, 0.13, small),
     el('secondary', 0.62, 0.73, 0.25, 0.64, 0.13, small),
     el('melee', 0.62, 0.56, 0.38, 0.64, 0.13, small),
@@ -174,15 +182,10 @@ export function sanitizeLayout(l) {
     });
   }
   if (!out.elements.length) return base;
-  // versão 1 não tinha o botão AÇÃO (modo história): acrescenta na posição do layout Clássico
-  if (!(l.version >= 2) && !out.elements.some((e) => e.cmd === 'interact')) {
-    const ref = base.elements.find((e) => e.cmd === 'interact');
-    const mirror = out.hand === 'left';
-    out.elements.push({ ...ref, uid: uid(), land: { x: mirror ? 1 - ref.land.x : ref.land.x, y: ref.land.y }, port: { x: mirror ? 1 - ref.port.x : ref.port.x, y: ref.port.y } });
-  }
-  // versão 2 não tinha o botão GRANADA (lança-granadas acoplado)
-  if (!(l.version >= 3) && !out.elements.some((e) => e.cmd === 'gl')) {
-    const ref = base.elements.find((e) => e.cmd === 'gl'), m = out.hand === 'left';
+  // botões criados depois da versão em que o perfil foi salvo entram na posição do layout Clássico
+  for (const [ver, cmd] of [[2, 'interact'], [3, 'gl'], [4, 'pinha'], [4, 'neblina']]) {
+    if (l.version >= ver || out.elements.some((e) => e.cmd === cmd)) continue;
+    const ref = base.elements.find((e) => e.cmd === cmd), m = out.hand === 'left';
     out.elements.push({ ...ref, uid: uid(), land: { x: m ? 1 - ref.land.x : ref.land.x, y: ref.land.y }, port: { x: m ? 1 - ref.port.x : ref.port.x, y: ref.port.y } });
   }
   return out;

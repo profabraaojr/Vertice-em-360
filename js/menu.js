@@ -3,7 +3,7 @@ import { settings, saveSettings, resetSettings } from './settings.js';
 import { Guia } from './guia.js';
 import { drawStats } from './grafico.js';
 import { OPTICS, MUZZLES, COLORS, SLOTS, cleanFit, fitted, fitOf } from './acessorios.js';
-import { WEAPONS, PRIMARY_IDS, HEAVY_IDS, SECONDARY_IDS, MELEE_IDS, MODE_INFO, weaponStats, TEAMS, storyKit } from './config.js';
+import { WEAPONS, PRIMARY_IDS, HEAVY_IDS, SECONDARY_IDS, MELEE_IDS, NADE_IDS, MODE_INFO, weaponStats, TEAMS, storyKit } from './config.js';
 import { EMBEDDED, BLOCKED_MSG } from './net.js';
 import { MAPS, MAP_IDS } from './map.js';
 import { pwa, isStandalone, platform, promptInstall } from './pwa.js';
@@ -190,13 +190,14 @@ export class Menu {
         b.innerHTML = `<small></small><b></b><canvas></canvas>`;
         b.querySelector('small').textContent = def.category;
         b.querySelector('b').textContent = def.name;
-        b.addEventListener('click', () => { this.app.audio.uiClick(); this.loSel[slot] = id; this.loFocus = id; this.renderLoadout(); });
+        b.addEventListener('click', () => { this.app.audio.uiClick(); if (slot) this.loSel[slot] = id; this.loFocus = id; this.renderLoadout(); });
         box.appendChild(b);
       });
     };
     mk([...PRIMARY_IDS, ...HEAVY_IDS], $('lo-primary'), 'primary');
     mk(SECONDARY_IDS, $('lo-secondary'), 'secondary');
     mk(MELEE_IDS, $('lo-melee'), 'melee');
+    mk(NADE_IDS, $('lo-nades'), null); // sempre no equipamento: o cartão só mostra a ficha
   }
 
   openLoadout(ctx) {
@@ -233,7 +234,8 @@ export class Menu {
   renderLoadout() {
     document.querySelectorAll('.wcard').forEach((c) => {
       const id = c.dataset.id;
-      c.classList.toggle('active', this.loSel.primary === id || this.loSel.secondary === id || this.loSel.melee === id);
+      c.classList.toggle('active', this.loSel.primary === id || this.loSel.secondary === id || this.loSel.melee === id || !!WEAPONS[id].nade);
+      c.classList.toggle('focus', this.loFocus === id);
     });
     this.renderDetail();
   }
@@ -295,7 +297,12 @@ export class Menu {
       row.querySelector('em').textContent = Math.round(v * 100);
       bars.appendChild(row);
     }
-    const specs = def.melee ? [
+    const specs = def.nade ? [
+      ['Quantidade', 'Uma por vida (no treino, volta em 5 s)'],
+      ['Tecla', def.rocket ? '4: segure para mirar, solte para lançar' : '5: segure para mirar, solte para lançar'],
+      ['Tempo até agir', `${String(def.fuse).replace('.', ',')} s`],
+      ...(def.rocket ? [['Dano no centro', def.damage], ['Raio', `${def.rocket.radius} m`]] : [['Largura da cortina', '7 m'], ['Duração', '15 s']]),
+    ] : def.melee ? [
       ['Corte', def.damage],
       ['Golpe pesado', def.heavyDamage],
       ['Pelas costas', `${def.damage * 2} / ${def.heavyDamage * 2}`],

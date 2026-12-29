@@ -7,7 +7,7 @@ import { Proxy } from './remote.js';
 import { Player } from './player.js';
 import { cleanDeath } from './mortes.js';
 import { cleanFits } from './acessorios.js';
-import { TEAMS, WEAPONS, safePrimary, PRIMARY_IDS, HEAVY_IDS, SECONDARY_IDS, MELEE_IDS } from './config.js';
+import { TEAMS, WEAPONS, safePrimary, PRIMARY_IDS, HEAVY_IDS, SECONDARY_IDS, MELEE_IDS, NADE_IDS } from './config.js';
 import { HeavyPickups } from './ordnance.js';
 import { settings } from './settings.js';
 import { rayAABB, release } from './utils.js';
@@ -203,6 +203,16 @@ export function installCoop(Game) {
         this.fxEndShot(r, def, r.model.muzzleWorld(_m));
         r.spottedUntil = Math.max(r.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
         this.noise(_o, def.noise ?? 50, r);
+        break;
+      }
+      case 'nade': {
+        if (!r.alive || !this.canShoot(r) || !this.grenades.allowed || !NADE_IDS.includes(msg.k) || !(r.nades[msg.k] > 0)) return;
+        if (!vec3(msg.o, 400) || !vec3(msg.v, 30)) return;
+        r.nades[msg.k]--;
+        r.spawnProtect = 0;
+        _o.set(msg.o[0], msg.o[1], msg.o[2]);
+        if (_o.distanceTo(r.pos) > 3) _o.set(r.pos.x, r.pos.y + r.eyeHeight(), r.pos.z);
+        this.grenades.launch(r, msg.k, _o, _d.set(msg.v[0], msg.v[1], msg.v[2]).clampLength(0, 20));
         break;
       }
       case 'melee': {
@@ -466,7 +476,13 @@ export function installCoop(Game) {
       if (c) c.spottedUntil = Math.max(c.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
     } else if (f.k === 'rk') {
       this.ordnance.remoteRocket(f);
+    } else if (f.k === 'gr') {
+      this.grenades.remote(f);
+      if (L.distanceToSquared(_m.set(f.p[0], f.p[1], f.p[2])) < 500) this.audio.swing(false, _m);
+    } else if (f.k === 'fu') {
+      this.grenades.remoteSmoke(f);
     } else if (f.k === 'ex') {
+      if (typeof f.rid === 'string') this.grenades.gone(+f.rid.slice(1));
       this.ordnance.remoteExplosion(f);
     } else if (f.k === 'm') {
       if (c && c.model) c.model.swing();
@@ -556,6 +572,7 @@ export function installCoop(Game) {
     for (const c of this.combatants) if (c !== p) c.update(dt);
     this.world.separate(this.combatants, dt, (c) => c !== p);
     this.ordnance.update(dt);
+    this.grenades.update(dt);
     if (this.pickups) this.pickups.update(dt);
     this.inputT -= dt;
     if (this.inputT <= 0 && p.alive) {

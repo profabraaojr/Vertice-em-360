@@ -231,6 +231,27 @@ export class AudioEngine {
     this.tone(dest, t, 0.1, 'sine', 160, 60, 0.35);
   }
 
+  // Granada: argola puxada, quique e chiado da fumaça
+  nadePin() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.click(t, 4200, 0.22); this.click(t + 0.09, 2600, 0.3);
+  }
+
+  nadeBounce(pos, mat, k = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, dest = this.out(pos), metal = mat === 'metal';
+    this.tone(dest, t, metal ? 0.22 : 0.09, 'triangle', metal ? 1500 : 820 + Math.random() * 160, metal ? 1300 : 420, 0.28 * k);
+    this.noiseBurst(dest, t, 0.05, 'bandpass', mat === 'wood' ? 700 : 1700, 0.34 * k, 1.6);
+  }
+
+  nadeHiss(pos) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, dest = this.out(pos);
+    this.noiseBurst(dest, t, 0.08, 'lowpass', 900, 0.7);
+    this.noiseBurst(dest, t + 0.03, 3.6, 'bandpass', 5200, 0.4, 0.9, 2400);
+  }
+
   clang(pos) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

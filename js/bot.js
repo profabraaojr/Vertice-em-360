@@ -114,7 +114,7 @@ export class Bot extends Combatant {
       const headY = c.pos.y + lerp(1.6, 1.13, c.crouchT);
       let vis = game.world.clear(_eye.x, _eye.y, _eye.z, c.pos.x, headY, c.pos.z);
       if (!vis) vis = game.world.clear(_eye.x, _eye.y, _eye.z, c.pos.x, headY - 0.55, c.pos.z);
-      if (!vis) continue;
+      if (!vis || game.grenades.covered(_eye.x, _eye.y, _eye.z, c.pos.x, headY - 0.2, c.pos.z)) continue;
       const score = dist + ang * 8 + (c === this.target ? -8 : 0);
       if (score < bestScore) { bestScore = score; best = c; }
     }
@@ -137,6 +137,7 @@ export class Bot extends Combatant {
       // alvo que acabou de se esconder atrás de madeira ou plástico: o bot insiste por um instante
       const t = this.target, since = game.time - this.lastSeen;
       this.throughCover = !!t && t.alive && since < 1.6
+        && !game.grenades.covered(_eye.x, _eye.y, _eye.z, this.lastKnown.x, this.lastKnown.y + 1.1, this.lastKnown.z)
         && game.world.shootThrough(_eye.x, _eye.y, _eye.z, this.lastKnown.x, this.lastKnown.y + 1.1, this.lastKnown.z);
       if (this.target && since > 0.7 && !this.throughCover) {
         this.target = null;
@@ -148,6 +149,22 @@ export class Bot extends Combatant {
         }
       }
     }
+  }
+
+  // Granadas, com moderação: fragmentação em quem acabou de se esconder; fumaça para recuar ferido.
+  considerGrenade(game) {
+    const gr = game.grenades, k = this.diff.grenade || 0;
+    if (!k || !gr.allowed || game.story || this.passive || !game.canShoot(this) || game.time < gr.botCD || this.switchT > 0 || !this.onGround) return;
+    const L = this.lastKnown, dist = Math.hypot(L.x - this.pos.x, L.z - this.pos.z), since = game.time - this.lastSeen;
+    let ok = false;
+    if (this.nades.pinha > 0 && !this.targetVisible && since > 0.6 && since < 4 && dist > 9 && dist < 21 && Math.random() < k) {
+      const friend = game.combatants.some((c) => c !== this && c.alive && !game.isEnemy(this, c) && Math.hypot(c.pos.x - L.x, c.pos.z - L.z) < 8);
+      ok = !friend && gr.botThrow(this, 'pinha', L.x, L.y, L.z, 0.6 + this.diff.aimError * 0.2);
+    } else if (this.nades.neblina > 0 && this.state === 'retreat' && this.lastAttacker && this.lastAttacker !== this && Math.random() < k * 3) {
+      const a = this.lastAttacker.pos, d = Math.hypot(a.x - this.pos.x, a.z - this.pos.z);
+      if (d > 7) ok = gr.botThrow(this, 'neblina', this.pos.x + ((a.x - this.pos.x) / d) * 5, 0, this.pos.z + ((a.z - this.pos.z) / d) * 5, 0.4);
+    }
+    if (ok) { gr.botCD = game.time + 7; this.switchT = Math.max(this.switchT, 0.6); }
   }
 
   hear(pos, source, game) {
@@ -198,6 +215,7 @@ export class Bot extends Combatant {
     if (this.think <= 0) {
       this.think = 0.11 + Math.random() * 0.08;
       this.perceive(game);
+      this.considerGrenade(game);
     }
     this.repath -= dt;
     this.semiDelay -= dt;
@@ -252,6 +270,13 @@ export class Bot extends Combatant {
           moving = this.followPath();
         }
       }
+    }
+
+    // granada perto: corre para longe dela
+    const danger = game.grenades.threat(this.pos);
+    if (danger && this.diff.grenade) {
+      const dx = this.pos.x - danger.p.x, dz = this.pos.z - danger.p.z, l = Math.hypot(dx, dz) || 1;
+      this.mv.x = dx / l; this.mv.z = dz / l; moving = true; this.wantCrouch = false;
     }
 
     // orientação fora do combate: olha para onde anda
