@@ -26,6 +26,7 @@ import { Menu } from './menu.js';
 import { Net } from './net.js';
 import { initGunEnvironment } from './guns.js';
 import { acende } from './luzes.js';
+import { ar } from './tecido.js';
 import { setGrade, applyGrade } from './cor.js';
 import { WeaponPreview } from './preview.js';
 import { showAgeNotice } from './idade.js';
@@ -586,6 +587,7 @@ class App {
     if (this.menu.current === 'screen-profile') this.menu.tickProfile(dt);
 
     foliageTime.value += dt;
+    if (this.game.wind) this.game.wind.vector(ar);
     foliageWind.value = 0.35 + Math.min(1.3, (this.game.wind ? this.game.wind.speed : 2) * 0.16);
     this.map.followSun(this.camera, this.state === 'menu' || this.state === 'ended');
     HeroModel.eye.copy(this.camera.position);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { StoryMission, missionById, AGENT } from './story.js';
 import { Training, EXTREME_SOCKS, ULTRA_SOCKS } from './training.js';
 import { ScopeView } from './scope.js';
+import { Bandeira, ar } from './tecido.js';
 import { Wind, Windsock, WindIndicator, WINDSOCK_SPOTS, windDeflect, dropDeflect } from './wind.js';
 import { Player } from './player.js';
 import { Bot } from './bot.js';
@@ -98,6 +99,8 @@ export class Game {
   setupWind() {
     for (const s of this.socks) s.dispose();
     this.socks = (this.map.socks || WINDSOCK_SPOTS[this.map.id] || []).map(([x, y, z, h]) => new Windsock(this.scene, x, y, z, h));
+    for (const b of this.map.bandeiras || []) this.socks.push(new Bandeira(this.scene, b));
+    ar.coberto = (x, y, z) => !!this.world.raycast(x, y, z, 0, 1, 0, 14);
     if (this.training && this.training.extreme) for (const [x, z] of this.training.ultra ? ULTRA_SOCKS : EXTREME_SOCKS) this.socks.push(new Windsock(this.scene, x, 0, z, this.training.ultra ? 7 : 4.2, this.training.ultra ? 4.2 : 2.4));
     if (this.config.mode === 'range') this.wind.setScenario(this.config.wind || 'none');
     else this.wind.randomize(0.5, 6.5);

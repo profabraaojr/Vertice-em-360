@@ -13,6 +13,7 @@
 // O esqueleto é plano: os ossos são filhos diretos de `body`, e as pernas usam cinemática inversa,
 // com os pés presos ao chão. Sem rede, uma silhueta simples ocupa o lugar até o modelo chegar.
 import { contactShadow } from './luz.js';
+import { Solto } from './tecido.js';
 import { Reactions, buildZones, tossPose } from './reacoes.js';
 import { fallPose, standUp } from './mortes.js';
 import * as THREE from 'three';
@@ -445,6 +446,7 @@ export class HeroModel {
     this.zones = buildZones(this);
     this.gunPos = corpo.meta.gun;
     this.setGrip(this.grip);
+    if (this.kind !== 'civil') this.solto = new Solto(this); // lenços que balançam (js/tecido.js)
     this.ready = true;
   }
 
@@ -526,6 +528,11 @@ export class HeroModel {
   }
 
   update(dt, c) {
+    this.posa(dt, c);
+    if (this.solto) this.solto.step(dt || 0, c, c.near ? 0 : this.root.position.distanceTo(HeroModel.eye) * HeroModel.zoom);
+  }
+
+  posa(dt, c) {
     const r = this.root;
     r.position.copy(c.pos);
     r.rotation.y = c.yaw;

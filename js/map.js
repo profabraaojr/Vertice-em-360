@@ -833,6 +833,18 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     if (dentro[0] === dentro[1]) continue; // passagem entre salas
     lados.forEach(([, , nx, nz, x, z], i) => brilho.portas.push({ x, z, nx, nz, fora: !dentro[i] }));
   }
+  // bandeiras: mastro rente ao muro externo, perto de cada base e longe das copas (js/tecido.js)
+  const bandeiras = brilho.bases.map(({ letra, cor, x, z }) => {
+    let best = null, bd = 1e9;
+    for (let cy = 1; cy < N - 1; cy++) for (let cx = 1; cx < N - 1; cx++) {
+      const dx = cx === 1 ? -1 : cx === N - 2 ? 1 : 0, dy = cy === 1 ? -1 : cy === N - 2 ? 1 : 0;
+      if (!dx === !dy || !'.AZ'.includes(charAt(cx, cy)) || charAt(cx + dx, cy + dy) !== '#') continue;
+      let d = Math.hypot(cellToWorld(cx) - x, cellToWorld(cy) - z);
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (charAt(cx + i, cy + j) === 'T') d += 12;
+      if (d < bd) { bd = d; best = [cellToWorld(cx) + dx * 0.78, cellToWorld(cy) + dy * 0.78]; }
+    }
+    return best && { x: best[0], z: best[1], letra, cor };
+  }).filter(Boolean);
   // a placa de cada base vai no poste mais próximo dela
   for (const b of brilho.bases) {
     const p = brilho.postes.slice().sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.z) - Math.hypot(q[0] - b.x, q[1] - b.z))[0];
@@ -944,7 +956,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
 
   const out = {
     id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
-    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz,
+    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz, bandeiras,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });
