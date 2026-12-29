@@ -24,7 +24,9 @@ if (a > 0 && b > a && chunk.indexOf('sampler2DShadow', pcf) < a) {
 					longe += 1.0 - texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z + dot( o, incl ) - 0.0038 ) );
 				}
 				raio *= mix( 0.45, 1.0, longe * 0.25 );
-				for ( int i = 0; i < 9; i ++ ) {
+				// da borda do disco para o centro: se as quatro de fora concordam, o ponto está todo ao sol ou todo à sombra
+				for ( int i = 8; i >= 0; i -- ) {
+					if ( i == 4 && ( soma <= 0.0 || soma >= 4.0 ) ) { soma *= 2.25; break; }
 					vec2 o = vogelDiskSample( i, 9, phi ) * raio;
 					soma += texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z + dot( o, incl ) ) );
 				}
@@ -32,6 +34,12 @@ if (a > 0 && b > a && chunk.indexOf('sampler2DShadow', pcf) < a) {
 			}
 			${chunk.slice(b)}`;
 } else console.warn('Sombras: usando o filtro padrão do three.js.');
+
+// Superfície de costas para o sol não recebe luz dele: dispensa as 13 leituras do mapa de sombras.
+const LFB = 'lights_fragment_begin', so = '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+if (THREE.ShaderChunk[LFB].includes(so)) THREE.ShaderChunk[LFB] = THREE.ShaderChunk[LFB].replace(so, so.replace('receiveShadow )', 'receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 )'))
+  // luz que não chega ao ponto (lâmpada fora do alcance, sol encoberto) não passa pelo cálculo do material
+  .replaceAll('\t\tRE_Direct( directLight', '\t\tif ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) > 0.0 ) RE_Direct( directLight');
 
 // Largura máxima da borda, em metros, convertida para a resolução em uso.
 const BORDA = 0.085;

@@ -6,6 +6,7 @@ import { Malha } from './malha.js';
 import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { montaChuva } from './chuva.js';
+import { SOMBRA, soltaSombra } from './desempenho.js';
 import { montaNevoa } from './nevoa.js';
 import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
@@ -881,6 +882,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   sun.position.copy(sunDir).multiplyScalar(90);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
+  sun.shadow.camera.layers.enable(SOMBRA);
   const sc = sun.shadow.camera;
   sc.left = -44; sc.right = 44; sc.top = 44; sc.bottom = -44; sc.near = 5; sc.far = 190;
   sun.shadow.bias = -0.00012; // folga pequena: a inclinação da superfície já é compensada em js/luz.js
@@ -888,15 +890,20 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   root.add(sun);
   root.add(sun.target);
   // a área com sombra acompanha a câmera (mais nitidez com menos custo); no menu ela cobre o mapa todo
+  // (com o cenário pronto, em passos de 2 m, para a sombra guardada valer por vários quadros)
+  let sX = 1e9, sZ = 1e9;
   const sR = new THREE.Vector3(), sU = new THREE.Vector3(), sP = new THREE.Vector3();
   sR.crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
   sU.crossVectors(sunDir, sR).normalize();
   const followSun = (cam, wide) => {
-    const ext = wide ? HALF * 1.35 : 34;
+    const ext = wide ? HALF * 1.35 : 35;
     if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
     softness(sun);
     const tex = (ext * 2) / (sun.shadow.mapSize.x || 1024);
-    if (wide) sP.set(0, 0, 0); else sP.set(cam.position.x, 0, cam.position.z);
+    if (wide) { sP.set(0, 0, 0); sX = 1e9; } else {
+      if (Math.hypot(cam.position.x - sX, cam.position.z - sZ) > 2) { sX = cam.position.x; sZ = cam.position.z; }
+      sP.set(sX, 0, sZ);
+    }
     const a = Math.round(sP.dot(sR) / tex) * tex, b = Math.round(sP.dot(sU) / tex) * tex, c = sP.dot(sunDir);
     sun.target.position.set(0, 0, 0).addScaledVector(sR, a).addScaledVector(sU, b).addScaledVector(sunDir, c);
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 90);
@@ -972,6 +979,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     if (mapaLuz) mapaLuz.dispose();
     if (chuva) chuva.dispose();
     if (nevoa) nevoa.dispose();
+    soltaSombra(sun);
     const seen = new Set();
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -1004,6 +1012,8 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     root.remove(prov);
     prov.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     root.add(g);
+    sun.userData.parado = low ? null : g.userData.parado;
+    out.lotes = g.userData.lotes;
     if (def.theme !== 'range') out.fina = new Malha(g, boxes, HALF); // o estande tem balística própria
     out.scenery = true;
   }).catch((e) => { console.warn('Cenário: usando volumes simples.', e.message); });

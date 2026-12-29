@@ -13,6 +13,7 @@
 // O esqueleto é plano: os ossos são filhos diretos de `body`, e as pernas usam cinemática inversa,
 // com os pés presos ao chão. Sem rede, uma silhueta simples ocupa o lugar até o modelo chegar.
 import { contactShadow } from './luz.js';
+import { malhaVulto, armaLeve } from './desempenho.js';
 import { Solto } from './tecido.js';
 import { Reactions, buildZones, tossPose } from './reacoes.js';
 import { fallPose, standUp } from './mortes.js';
@@ -358,6 +359,7 @@ export class HeroModel {
 
   showParts() {
     const fists = this.fists && this.grip === this.armed; // as manoplas tomam o lugar das luvas
+    for (const s of this.vultos || []) s.visible = !s.userData.braco || s.userData.braco === this.grip;
     for (const [hi, lo, arm, glove] of this.lod) {
       const on = (!arm || arm === this.grip) && !(glove && fists);
       hi.visible = on && !(lo && this.far);
@@ -441,6 +443,16 @@ export class HeroModel {
     pair(...(kit && fit ? fittedHead(face, ...hg, fit, this.worn) : hg), skin);
     if (!this.hero) for (const h of this.hairParts(kit)) part(head, `cab_${h}`, hairMat(c.hair));
     if (kit) this.wear(kit, part);
+    // sombra: uma malha para o corpo e uma para cada pose dos braços, em vez de uma por peça
+    this.vultos = [];
+    for (const k of [null, ...new Set(this.lod.map((p) => p[2]).filter(Boolean))]) {
+      const L = this.lod.filter((p) => p[2] === k && p[0].castShadow && !p[0].material.transparent && p[0].material.side === THREE.FrontSide);
+      if (!L.length) continue;
+      const s = malhaVulto(L.map((p) => (p[1] || p[0]).geometry), skel[k] || skel.r);
+      s.userData.braco = k;
+      for (const p of L) for (const q of [p[0], p[1]]) if (q) q.castShadow = false;
+      this.body.add(s); this.vultos.push(s);
+    }
     this.len = {};
     for (const s of ['L', 'R']) this.len[s] = [J[`hip${s}`].distanceTo(J[`knee${s}`]), J[`knee${s}`].distanceTo(J[`ank${s}`])];
     this.zones = buildZones(this);
@@ -484,10 +496,22 @@ export class HeroModel {
     const blade = t === 'katana' || t === 'nodachi', knife = t === 'knife';
     this.gun.group.rotation.set(blade ? 0.9 : 0, 0, 0);
     this.gun.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.leve = this.fists ? null : armaLeve(this.gun, JSON.stringify([def.id, def.model, def.fit]));
+    this.simples = false;
+    // a versão detalhada e a leve ficam prontas já, para a primeira aproximação não travar a partida
+    if (this.leve) HeroModel.prepara(this.gun.group);
     (this.fists ? this.body : this.gunHolder).add(this.gun.group);
     this.fit = GESTURES[t] && !GESTURES[t].one ? bodyHands(t) : null;
     this.armed = this.fists ? 'r' : blade || knife || def.slot === 'secondary' ? 'p' : 'r';
     if (this.gunPos[this.grip]) this.setGrip(this.armed);
+  }
+
+  // de longe a arma é uma malha só; na recarga, as partes que se movem voltam
+  simplifica(on) {
+    if (!this.leve || on === this.simples) return;
+    this.simples = on;
+    for (const o of this.leve.pecas) o.visible = !on;
+    if (on) this.leve.malha.layers.enable(0); else this.leve.malha.layers.disable(0);
   }
 
   swing() { this.swingT = 0; }
@@ -540,6 +564,7 @@ export class HeroModel {
     // de longe, as peças leves bastam
     const far = !c.near && r.position.distanceTo(HeroModel.eye) * HeroModel.zoom > (this.far ? 11 : 12.5);
     if (far !== this.far) { this.far = far; this.showParts(); }
+    this.simplifica(far && !(c.alive && c.weapon && c.weapon.reloading));
     if (!c.alive) { this.fallen = c; this.fall(dt); return; }
     if (this.fallD) { standUp(this, c); this.react.reset(); }
     this.deathT = 0;
@@ -851,3 +876,4 @@ export class HeroModel {
 }
 HeroModel.eye = new THREE.Vector3(); // posição e zoom da câmera, atualizados por main.js
 HeroModel.zoom = 1;
+HeroModel.prepara = () => {}; // definido por main.js: prepara materiais na placa de vídeo

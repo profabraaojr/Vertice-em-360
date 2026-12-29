@@ -22,6 +22,7 @@ export const PROF_NAME = 'Prof. Esp. Abraão Junio de Souza Costa';
 export const PROF_TITLES = 'Bacharel em Administração · Matemático · Especialista em TI e IA';
 
 // ======================================================================== foguetes
+let foto = null;
 let rocketGeo = null;
 function rocketMesh() {
   if (!rocketGeo) {
@@ -228,7 +229,7 @@ function buildPhoto() {
   const trim = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.02), trimMat);
   trim.position.set(0, 2.1, 0.085);
   g.add(trim);
-  const tex = new THREE.TextureLoader().load(PROF_URL);
+  const tex = foto ||= new THREE.TextureLoader().load(PROF_URL); // uma só para todas as partidas
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const photo = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32, roughness: 0.8 }));

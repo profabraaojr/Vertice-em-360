@@ -13,6 +13,7 @@ import { newSeed, cleanSeed } from './gerador.js';
 import { foliageTime, foliageWind, preloadScenery } from './cenario.js';
 import { World } from './physics.js';
 import { setRim } from './luz.js';
+import { guardaSombra } from './desempenho.js';
 import { Nav } from './nav.js';
 import { pisosDe } from './sons.js';
 import { AudioEngine } from './audio.js';
@@ -64,6 +65,8 @@ class App {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
+    guardaSombra(this.renderer);
+    HeroModel.prepara = (o) => { if (this.map) this.renderer.compileAsync(o, this.camera, this.scene).catch(() => {}); };
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap foi removido no three.js r18x
     this.renderer.autoClear = false;
 
@@ -595,6 +598,7 @@ class App {
     const r = this.renderer;
     if (this.map.chuva) this.map.chuva.tick(dt, r, this.camera, ar, settings.quality === 'alta' ? 0.5 : 0.35);
     if (this.map.nevoa) this.map.nevoa.tick(dt, r, this.camera, ar, settings.quality, this.sight === 'termica');
+    if (this.map.lotes) this.map.lotes.tick(this.camera);
     // sombras do sol refeitas em quadros alternados: metade do custo, sem diferença visível
     this.odd = !this.odd;
     r.shadowMap.autoUpdate = false;

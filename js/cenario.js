@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
 import { buildArchitecture } from './arquitetura.js';
 import { surface, worldEnvironment } from './materiais.js';
+import { Lotes } from './desempenho.js';
 import { janelasAcesas, JANELAS } from './luzes.js';
 
 const BIN = {
@@ -91,6 +92,13 @@ function geometry(bin, name, tile) {
   const Ix = m.big ? Uint32Array : Uint16Array;
   g.setIndex(new THREE.BufferAttribute(new Ix(b.slice(o + m.ix, o + m.ix + m.i * Ix.BYTES_PER_ELEMENT)), 1));
   g.computeBoundingSphere();
+  if (m.i2) { // versão leve (simplifica.mjs): os mesmos vértices, com menos triângulos
+    const l = new THREE.BufferGeometry();
+    for (const k of Object.keys(g.attributes)) l.setAttribute(k, g.attributes[k]);
+    l.setIndex(new THREE.BufferAttribute(new Uint16Array(b.slice(o + m.ix2, o + m.ix2 + m.i2 * 2)), 1));
+    l.boundingSphere = g.boundingSphere;
+    g.leve = l;
+  }
   return g;
 }
 
@@ -122,6 +130,8 @@ export async function loadScenery(theme, spec, HALF, low) {
   const [arch, kit] = await Promise.all([spec.plan ? null : getBin(L.bin), getBin('pecas')]);
   const root = new THREE.Group();
   root.name = 'cenario';
+  // o que projeta sombra fica à parte, sempre inteiro: a sombra é desenhada uma vez e guardada (js/desempenho.js)
+  const parado = root.userData.parado = new THREE.Group(), lotes = root.userData.lotes = new Lotes();
   const rng = mulberry32(91);
   const mats = new Map();
   // kind: como a superfície responde à luz (js/materiais.js); por padrão, conforme a textura
@@ -135,7 +145,11 @@ export async function loadScenery(theme, spec, HALF, low) {
     }
     return mats.get(key);
   };
-  const still = (m) => { m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); return m; };
+  const still = (m) => {
+    m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+    if (m.castShadow && !m.isInstancedMesh) { const s = new THREE.Mesh(m.geometry, m.material); s.castShadow = true; parado.add(s); m.castShadow = false; }
+    return m;
+  };
 
   // ---------- arquitetura ----------
   // planta gerada: as malhas são erguidas aqui; planta fixa: vêm prontas do Blender
@@ -156,25 +170,36 @@ export async function loadScenery(theme, spec, HALF, low) {
 
   // ---------- peças repetidas ----------
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-  const put = async (name, list, shadow = true, tint = 0xffffff, material = null) => {
+  const put = async (name, list, shadow = true, tint = 0xffffff, material = null, previa = null) => {
     if (!list.length) return;
     const src = PROP[kit.meta[name].mat];
     const mt = material || await mat(src[0], tint);
     const g = geometry(kit, name, src ? src[1] : 1);
-    // um grupo por quadrante: o que está fora da vista (e da área de sombra) não é desenhado
-    const parts = list.length > 10 ? [0, 1, 2, 3].map((q) => list.filter((o) => (o.x > 0 ? 1 : 0) + (o.z > 0 ? 2 : 0) === q)) : [list];
-    for (const part of parts) {
-      if (!part.length) continue;
-      const inst = new THREE.InstancedMesh(g, mt, part.length);
-      inst.name = name;
-      part.forEach((o, i) => {
-        inst.setMatrixAt(i, M.compose(V.set(o.x, o.y || 0, o.z), Q.setFromAxisAngle(UP, o.r || 0), SC.set(o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1)));
-        if (o.c !== undefined) inst.setColorAt(i, C.setHex(o.c).multiplyScalar(1.7));
-      });
-      inst.castShadow = shadow;
-      inst.receiveShadow = true;
-      still(inst);
+    // capim e moitas: um grupo por área de 24 m, e a placa de vídeo recebe só os grupos à vista
+    if (name === 'tufo' || name === 'moita') {
+      const areas = new Map();
+      for (const o of list) { const k = `${Math.floor(o.x / 24)} ${Math.floor(o.z / 24)}`; if (!areas.has(k)) areas.set(k, []); areas.get(k).push(o); }
+      for (const a of areas.values()) {
+        const m = new THREE.InstancedMesh(g, mt, a.length);
+        a.forEach((o, i) => m.setMatrixAt(i, M.compose(V.set(o.x, o.y || 0, o.z), Q.setFromAxisAngle(UP, o.r || 0), SC.setScalar(o.s ?? 1))));
+        m.name = name; m.receiveShadow = true; still(m);
+      }
+      return;
     }
+    const inst = new THREE.InstancedMesh(g, mt, list.length);
+    inst.name = name;
+    list.forEach((o, i) => {
+      inst.setMatrixAt(i, M.compose(V.set(o.x, o.y || 0, o.z), Q.setFromAxisAngle(UP, o.r || 0), SC.set(o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1)));
+      if (o.c !== undefined) inst.setColorAt(i, C.setHex(o.c).multiplyScalar(1.7));
+    });
+    if (shadow) {
+      const s = new THREE.InstancedMesh(g, mt, list.length);
+      s.instanceMatrix.copy(inst.instanceMatrix); s.castShadow = true; s.computeBoundingSphere();
+      parado.add(s);
+    }
+    inst.receiveShadow = true;
+    still(inst);
+    lotes.junta(inst, g.leve, previa).forEach(still);
   };
   const jobs = [];
   const quarter = Math.PI / 2;
@@ -220,17 +245,27 @@ export async function loadScenery(theme, spec, HALF, low) {
 
   // ---------- vegetação ----------
   const leafTex = await getTex('folhas', 0);
+  const balanco = (sh, sway) => {
+    sh.uniforms.uT = foliageTime; sh.uniforms.uW = foliageWind;
+    sh.vertexShader = `uniform float uT; uniform float uW;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec3 wp = (instanceMatrix * vec4(position, 1.0)).xyz; float k = ${sway.toFixed(3)} * uW * position.y;
+      transformed.x += sin(uT * 1.7 + wp.x * 0.7 + wp.z * 0.5) * k; transformed.z += cos(uT * 1.3 + wp.z * 0.8) * k * 0.7; }`);
+  };
   const leaf = (color, sway) => {
     const m = new THREE.MeshStandardMaterial({ map: leafTex, color, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uT = foliageTime; sh.uniforms.uW = foliageWind;
-      sh.vertexShader = `uniform float uT; uniform float uW;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-        { vec3 wp = (instanceMatrix * vec4(position, 1.0)).xyz; float k = ${sway.toFixed(3)} * uW * position.y;
-        transformed.x += sin(uT * 1.7 + wp.x * 0.7 + wp.z * 0.5) * k; transformed.z += cos(uT * 1.3 + wp.z * 0.8) * k * 0.7; }`);
+      balanco(sh, sway);
       // a luz segue a normal da copa, e não a do cartão (folhagem macia dos dois lados)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     m.customProgramCacheKey = () => `folha${sway}`;
+    return m;
+  };
+  // antes de colorir a copa, só a profundidade: as folhas encobertas por outras deixam de ser calculadas
+  const previa = (sway) => {
+    const m = new THREE.MeshBasicMaterial({ map: leafTex, alphaTest: 0.42, side: THREE.DoubleSide, colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    m.onBeforeCompile = (sh) => balanco(sh, sway);
+    m.customProgramCacheKey = () => `previa${sway}`;
     return m;
   };
   if (spec.trees.length) {
@@ -238,7 +273,7 @@ export async function loadScenery(theme, spec, HALF, low) {
     for (const k of [0, 1]) {
       const list = spec.trees.filter((_, i) => i % 2 === k).map((t) => ({ x: t.x, z: t.z, r: t.r, s: t.s * 0.98, sy: t.h / 7.4 }));
       jobs.push(put(k ? 'arvoreB' : 'arvoreA', list));
-      jobs.push(put(k ? 'arvoreBCopa' : 'arvoreACopa', list, true, 0, canopy));
+      jobs.push(put(k ? 'arvoreBCopa' : 'arvoreACopa', list, true, 0, canopy, previa(0.012)));
     }
   }
   if (spec.bushes.length) jobs.push(put('moita', spec.bushes.flatMap((b) => [0, 1].map((i) => ({ x: b.x + (rng() - 0.5) * 0.7, z: b.z + (rng() - 0.5) * 0.7, r: rng() * 6, s: (i ? 0.8 : 1.1) + rng() * 0.25 }))), false, 0, leaf(0xffffff, 0.03)));
@@ -291,7 +326,7 @@ export async function loadScenery(theme, spec, HALF, low) {
   } else if (theme === 'jungle') {
     for (let i = 0; i < 130; i++) { const [x, z] = around(HALF + 3, 42); far.push({ x, z, r: rng() * 6, s: 1.1 + rng() * 0.7 }); }
     jobs.push(put('arvoreLonge', far, false));
-    jobs.push(put('arvoreLongeCopa', far, false, 0, leaf(0xe4ecd8, 0.012)));
+    jobs.push(put('arvoreLongeCopa', far, false, 0, leaf(0xe4ecd8, 0.012), previa(0.012)));
   } else if (theme === 'ruins') {
     for (let i = 0; i < 34; i++) { const [x, z] = around(HALF + 14, 70); const s = 2 + rng() * 3.5; far.push({ x, z, r: rng() * 6, sx: s, sy: s * (0.6 + rng() * 0.7), sz: s * 1.3 }); }
     jobs.push(put('penedo', far, false, 0xe8c896));
@@ -305,6 +340,7 @@ export async function loadScenery(theme, spec, HALF, low) {
     }
   }
   await Promise.all(jobs);
+  parado.updateMatrixWorld(true);
   return root;
 }
 
