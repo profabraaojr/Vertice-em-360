@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { WeaponInstance } from './weapon.js';
 import { WEAPONS } from './config.js';
 import { fitOf } from './acessorios.js';
-import { lerp } from './utils.js';
+import { hitBody } from './reacoes.js';
+import { lerp, rayAABB } from './utils.js';
 import { pisoEm } from './sons.js';
 
 export const STAND_H = 1.8;
 export const CROUCH_H = 1.3;
 export const RADIUS = 0.34;
+
+const _oa = [0, 0, 0], _da = [0, 0, 0];
 
 export class Combatant {
   constructor(opts) {
@@ -97,6 +100,19 @@ export class Combatant {
 
   eyePos(out) {
     return out.set(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z);
+  }
+
+  // Tiro contra este corpo: { t, part } ou null. Com o modelo na tela valem as zonas presas aos ossos;
+  // sem ele (o próprio jogador, ou modelo ainda carregando), as três caixas.
+  hitRay(o, d, max) {
+    if (this.model && this.model.zones) return hitBody(this.model, this, o, d, max);
+    let best = null;
+    _oa[0] = o.x; _oa[1] = o.y; _oa[2] = o.z; _da[0] = d.x; _da[1] = d.y; _da[2] = d.z;
+    for (const hb of this.hitboxes()) {
+      const r = rayAABB(_oa, _da, hb, best ? best.t : max);
+      if (r && r.t < (best ? best.t : max)) best = { t: r.t, part: hb.part };
+    }
+    return best;
   }
 
   hitboxes() {

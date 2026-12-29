@@ -84,7 +84,7 @@ const restAt = (c, D, out) => out.set(c.pos.x + D.x * (D.k === PAREDE ? D.s - 0.
 
 // ------------------------------------------------------------------ animação
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _hand = new THREE.Matrix4(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
-const Y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
+const _u = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
 const SIDES = ['L', 'R'];
 // punho em relação ao ombro, no espaço do tronco (x é multiplicado pelo lado)
 const ARMS = {
@@ -176,7 +176,11 @@ export function fallPose(m, dt, c) {
       const cur = m.fallHands[s];
       cur.lerp(_v, dt > 0 ? 1 - Math.exp(-dt * (4 + 12 * k)) : 0);
       _s.copy(rest[`ua${s}`]).sub(R.upp).applyQuaternion(b.upp.quaternion).add(b.upp.position);
-      _w.copy(cur).applyQuaternion(b.upp.quaternion).add(_s).sub(rest[`ha${s}`]);
+      _w.copy(cur).applyQuaternion(b.upp.quaternion).add(_s);
+      // a mão repousa sobre o chão, sem afundar nele
+      const low = D.y - c.pos.y + 0.055 - (_u.copy(_w).applyQuaternion(m.body.quaternion).y + m.body.position.y);
+      if (low > 0) _w.addScaledVector(_u.set(0, 1, 0).applyQuaternion(_q.copy(m.body.quaternion).invert()), low);
+      _w.sub(rest[`ha${s}`]);
       m.armTo(s, rest, _hand.makeTranslation(_w.x, _w.y, _w.z));
       b[`ha${s}`].quaternion.copy(b[`fa${s}`].quaternion);
     }
@@ -188,7 +192,7 @@ export function fallPose(m, dt, c) {
     const hip = m[`_hip${s}`] || (m[`_hip${s}`] = new THREE.Vector3()), ank = m[`_ank${s}`] || (m[`_ank${s}`] = new THREE.Vector3());
     hip.copy(J[`hip${s}`]).sub(R.pel).applyQuaternion(b.pel.quaternion).add(b.pel.position);
     const sd = s === 'R' ? 1 : -1, bent = face < 0 ? 0.03 : sd === s0 ? 0.22 : 0.05, a0 = J[`ank${s}`];
-    let x = a0.x + sd * 0.1 * e, y = a0.y + bent * e, z = lerp(a0.z, 0.05, e);
+    let x = a0.x + sd * 0.1 * e, y = a0.y + bent * e, z = lerp(a0.z, face < 0 ? -0.05 : 0.05, e); // de bruços, a ponta dos pés encosta no chão
     if (D.k === ARREMESSO) { const f = Math.sin(Math.PI * u) * back; z -= 0.34 * f * (sd === s0 ? 1 : 0.5); y += 0.2 * Math.abs(f); }
     if (kneel) { x = lerp(x, sd * 0.13, kneel); y = lerp(y, 0.1, kneel); z = lerp(z, 0.4, kneel); }
     if (wall) { x = sd * lerp(0.12, 0.2, e); y = lerp(a0.y, sd === s0 ? 0.1 : 0.12, e); z = lerp(a0.z, sd === s0 ? -0.62 : -0.86, e); }

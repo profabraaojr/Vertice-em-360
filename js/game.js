@@ -18,7 +18,7 @@ import { Grenades } from './granadas.js';
 import { settings } from './settings.js';
 import { coberto } from './sons.js';
 import { cellToWorld } from './map.js';
-import { DEG, rand, pick, shuffle, clamp, lerp, damp, rayAABB, release } from './utils.js';
+import { DEG, rand, pick, shuffle, clamp, lerp, damp, release } from './utils.js';
 import { installCoop, EMPTY_INPUT } from './coop.js';
 import { defaultLook, playerName, activeProfile, activeLook } from './profiles.js';
 
@@ -34,8 +34,6 @@ const _u = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
 const _look = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
-const oArr = [0, 0, 0];
-const dArr = [0, 0, 0];
 
 const PRIMARY_WEIGHTS = { tempest: 3, kestrel: 3, albatroz: 2.2, arraia: 2, ratel: 2.2, longinus: 1.2, m82: 0.5, svd: 0.9, spectre: 0.7, lr50: 0, cometa: 0, pipoca: 0, jujuba: 0, pirueta: 0, bulldog: 1.4, fulgor: 1.6 };
 
@@ -490,8 +488,6 @@ export class Game {
     const hit = path.stop;
     let best = path.end;
     let victim = null, part = null;
-    oArr[0] = o.x; oArr[1] = o.y; oArr[2] = o.z;
-    dArr[0] = d.x; dArr[1] = d.y; dArr[2] = d.z;
     const wallT = best;
     const hits = [];
     for (const c of this.combatants) {
@@ -501,12 +497,8 @@ export class Game {
       const proj = _tmp.dot(d);
       if (proj < 0 || proj > wallT + 1) continue;
       if (_tmp.lengthSq() - proj * proj > 1.6) continue;
-      let cBest = wallT, cPart = null;
-      for (const hb of c.hitboxes()) {
-        const r = rayAABB(oArr, dArr, hb, cBest);
-        if (r && r.t < cBest) { cBest = r.t; cPart = hb.part; }
-      }
-      if (cPart) hits.push({ c, t: cBest, part: cPart });
+      const r = c.hitRay(o, d, wallT);
+      if (r) hits.push({ c, t: r.t, part: r.part });
     }
     hits.sort((a, b) => a.t - b.t);
     // feixes de energia atravessam vários corpos; projéteis comuns param no primeiro
@@ -815,6 +807,7 @@ export class Game {
     victim.lastDamageTime = this.time;
     if (attacker) { attacker.hits++; attacker.damageDealt += dealt; }
     const killed = victim.health <= 0;
+    if (victim.model && victim.model.flinch && dir && !killed) victim.model.flinch(victim, dir, part, dmg, victim.hitAt);
     if (victim.isPlayer) {
       this.hud.damage(attacker, this);
       this.audio.hurt();

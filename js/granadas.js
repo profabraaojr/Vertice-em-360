@@ -180,7 +180,7 @@ export class Grenades {
     this.list.push(n);
     if (!visual) {
       g.fxPush({ k: 'gr', id: -1, rid: n.id, g: id, p: [n.p.x, n.p.y, n.p.z], v: [n.v.x, n.v.y, n.v.z], w: [n.w.x, n.w.y, n.w.z] }); // o giro também decide o quique
-      if (shooter && shooter.model && shooter.model.swing) shooter.model.swing();
+      if (shooter && shooter.model && shooter.model.toss) shooter.model.toss();
     }
     if (id === 'pinha' && !mesh.userData.alert) { mesh.userData.alert = this.alertSprite(); g.scene.add(mesh.userData.alert); }
     return n;

@@ -97,7 +97,10 @@ export class Proxy extends Combatant {
       this.pitch = lerp(this.pitch, this.targetPitch, k);
     }
     if (this.alive && game) {
-      this.onGround = Math.abs(this.pos.y - y0) < 0.02; // no ar não há passo
+      // no ar não há passo: conta o apoio logo abaixo dos pés ou, em cima de uma árvore, a altura que não muda
+      const w = game.world, r = this.radius * 0.7;
+      this.stillT = Math.abs(this.pos.y - y0) < 0.004 ? (this.stillT || 0) + dt : 0;
+      this.onGround = this.pos.y < 0.09 || this.stillT > 0.3 || w.overlapsAny(this.pos.x - r, this.pos.y - 0.14, this.pos.z - r, this.pos.x + r, this.pos.y + 0.02, this.pos.z + r);
       if (this.netReload && !this.reloadHeard && this.netWeapon.reload) game.botReload(this);
       this.reloadHeard = this.netReload;
       this.walkSound(dt, game);

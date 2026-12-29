@@ -13,12 +13,13 @@
 // O esqueleto é plano: os ossos são filhos diretos de `body`, e as pernas usam cinemática inversa,
 // com os pés presos ao chão. Sem rede, uma silhueta simples ocupa o lugar até o modelo chegar.
 import { contactShadow } from './luz.js';
+import { Reactions, buildZones, tossPose } from './reacoes.js';
 import { fallPose, standUp } from './mortes.js';
 import * as THREE from 'three';
 import { buildGun } from './guns.js';
 import { fabric, followWorld, worldGun } from './materiais.js';
 import { camoTexture, lookColors, defaultLook } from './profiles.js';
-import { damp, lerp } from './utils.js';
+import { clamp, damp, lerp } from './utils.js';
 import { Gait, partArms } from './andar.js';
 import { placeFist, chargePose } from './manoplas.js';
 import { reloadPose, newReload, moveParts, bodyHands, GESTURES } from './arms.js';
@@ -258,6 +259,7 @@ const HOLD = {
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _e = new THREE.Euler();
 const _inv = new THREE.Matrix4(), _sh = new THREE.Vector3(), _el = new THREE.Vector3(), _wr = new THREE.Vector3(), _v = new THREE.Vector3();
 const _q2 = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _one = new THREE.Vector3(1, 1, 1);
+const _t = new THREE.Vector3();
 const TOE = { L: 0.14, R: 0.5 }; // alinha os pés, modelados na base de tiro, com o rumo do corpo
 const CASE = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0))); // maleta em pé: alça para cima, de lado para o corpo
 const POLE = { L: new THREE.Vector3(-0.45, -0.9, 0.05), R: new THREE.Vector3(0.85, -0.55, 0.1) }; // para onde os cotovelos abrem
@@ -290,6 +292,7 @@ export class HeroModel {
     this.hero = this.kind === 'soldado' && look.hero === 'comandante';
     this.ready = false;
     this.gait = new Gait();
+    this.react = new Reactions();
     this.phase = 0;
     this.move = 0;
     this.deathT = 0;
@@ -396,7 +399,7 @@ export class HeroModel {
       this.lod.push(p);
       return p;
     };
-    const part = (file, name, m, arm) => { const p = pair(file.geo[name], file.geo[`${name}~`], m, arm); p[3] = name.startsWith('luvas'); return p; };
+    const part = (file, name, m, arm) => { const p = pair(file.geo[name], file.geo[`${name}~`], m, arm); p[3] = name.startsWith('luvas'); for (const q of [p[0], p[1]]) if (q) q.name = name; return p; };
     const { look, style } = this;
     const c = lookColors(look);
     const st = style || {};
@@ -439,6 +442,7 @@ export class HeroModel {
     if (kit) this.wear(kit, part);
     this.len = {};
     for (const s of ['L', 'R']) this.len[s] = [J[`hip${s}`].distanceTo(J[`knee${s}`]), J[`knee${s}`].distanceTo(J[`ank${s}`])];
+    this.zones = buildZones(this);
     this.gunPos = corpo.meta.gun;
     this.setGrip(this.grip);
     this.ready = true;
@@ -485,6 +489,13 @@ export class HeroModel {
   }
 
   swing() { this.swingT = 0; }
+  toss() { this.react.toss(); }
+
+  // Tiro recebido: at = onde entrou (mundo), dir = rumo do projétil.
+  flinch(c, dir, part, dmg, at = null) {
+    const side = at ? clamp(((at.x - c.pos.x) * Math.cos(c.yaw) - (at.z - c.pos.z) * Math.sin(c.yaw)) / 0.2, -1, 1) : 0;
+    this.react.hurt(dir.x, dir.z, c.yaw, side, part, dmg);
+  }
 
   muzzleWorld(out) {
     if (!this.gun) return this.root.getWorldPosition(out);
@@ -523,7 +534,7 @@ export class HeroModel {
     const far = !c.near && r.position.distanceTo(HeroModel.eye) * HeroModel.zoom > (this.far ? 11 : 12.5);
     if (far !== this.far) { this.far = far; this.showParts(); }
     if (!c.alive) { this.fallen = c; this.fall(dt); return; }
-    if (this.fallD) standUp(this, c);
+    if (this.fallD) { standUp(this, c); this.react.reset(); }
     this.deathT = 0;
     this.body.rotation.set(0, 0, 0);
     this.body.position.y = 0;
@@ -548,25 +559,27 @@ export class HeroModel {
     const type = this.gunDef && this.gunDef.model.type;
     const load = c.carry ? 0.35 : this.gunDef ? Math.min(1, Math.max(0, (1 - (this.gunDef.speed || 1)) / 0.34)) : 0;
     this.pace(dt, c, load);
-    const mv = G.mv;
+    const X = this.react, mv = G.mv * (1 - X.air);
     if (c.carry) { this.carrying(dt, c, load); return; }
     // braços livres: lâmina baixa ao andar, com a outra mão solta
     const busy = this.busy(c), blade = !HOLD[type] && !this.fists;
     this.free = damp(this.free || 0, blade && !busy && mv > 0.2 && !(this.swingT < 1) ? 1 : 0, busy ? 14 : 6, dt);
     const lean = ct * 0.16 + G.lean;
-    b.pel.position.copy(R.pel).add(G.pos); b.pel.position.y -= ct * 0.36;
+    b.pel.position.copy(R.pel).addScaledVector(G.pos, 1 - X.air); b.pel.position.y -= ct * 0.36 + X.dip.x;
     b.pel.rotation.set(-lean * 0.4, SQUARE.pel * mv + G.hip + G.twist, G.roll);
     b.upp.position.copy(b.pel.position);
     // o peito vai contra o quadril; com a arma baixa, os ombros se abrem para a frente
     const low = blade ? this.free : (1 - (this.raise ?? 1)) * mv * 0.4;
-    b.upp.rotation.set(-lean - pitch * -0.12, SQUARE.upp * low - G.twist * 0.6, -G.roll * 0.5 - G.tilt);
+    // parte da mira vem da coluna: o peito sobe e desce com a arma
+    const spine = pitch * (pitch > 0 ? 0.42 : 0.34), breath = Math.sin(X.breath * 1.7) * 0.009 * (1 - mv);
+    b.upp.rotation.set(-lean + spine + breath + X.back.x - X.dip.x * 1.2 + 0.03 * X.kick, SQUARE.upp * low - G.twist * 0.6 + X.twist.x, -G.roll * 0.5 - G.tilt + X.side.x);
     // cabeça e braços acompanham o tronco e a mira
     _p.copy(R.aim).sub(R.upp).applyQuaternion(b.upp.quaternion).add(b.upp.position);
     b.aim.position.copy(_p);
-    b.aim.rotation.set(pitch + swingPitch, swingYaw, 0);
+    b.aim.rotation.set(pitch + swingPitch + X.back.x * 0.6, swingYaw + X.twist.x * 0.5, X.side.x * 0.5);
     _p.copy(R.head).sub(R.upp).applyQuaternion(b.upp.quaternion).add(b.upp.position);
     b.head.position.copy(_p);
-    b.head.rotation.set(pitch * 0.75, 0, 0);
+    b.head.rotation.set(pitch * 0.75 + X.back.x * 1.3, 0, X.side.x * 0.8);
     this.holdGun(dt, c, grip);
     if (this.free > 0.01) this.trailBlade();
     this.stepLegs(ct, mv, 0);
@@ -580,6 +593,7 @@ export class HeroModel {
 
   pace(dt, c, load) {
     this.gait.step(dt, c, load);
+    this.react.step(dt, c, this.gunDef);
     this.phase = this.gait.t * Math.PI * 2;
     this.move = this.gait.mv;
   }
@@ -600,8 +614,17 @@ export class HeroModel {
         a0.y + F.y,
         lerp(sz, 0.04 - sd * w * Math.sin(G.hip), mv) + G.dz * F.s,
       );
+      const air = this.react.air * (1 - down);
+      let toe = 0;
+      if (air > 0.001) { // no ar: uma perna recolhida à frente, a outra solta atrás; na descida, ambas buscam o chão
+        const up = clamp(this.react.vy / 4 * 0.5 + 0.5, 0, 1), f = s === 'L';
+        ank.x = lerp(ank.x, sd * 0.11, air);
+        ank.y = lerp(ank.y, a0.y + (f ? lerp(0.16, 0.36, up) : lerp(0.08, 0.2, up)), air);
+        ank.z = lerp(ank.z, f ? lerp(-0.2, -0.16, up) : lerp(0.14, 0.4, up), air);
+        toe = (f ? lerp(0.1, 0.35, up) : lerp(0.35, 0.95, up)) * air;
+      }
       if (down) { ank.x = lerp(ank.x, sd * 0.13, down); ank.y = lerp(ank.y, 0.1, down); ank.z = lerp(ank.z, 0.4, down); }
-      this.leg(s, hip, ank, -F.pitch - down * 1.25, TOE[s] * k * (1 - down) + G.hip, G.hip, mv * (1 - down));
+      this.leg(s, hip, ank, -F.pitch * (1 - air) - toe - down * 1.25, TOE[s] * k * (1 - down) + G.hip, G.hip, mv * (1 - down));
     }
   }
 
@@ -705,6 +728,9 @@ export class HeroModel {
       b.head.rotation.x += mix(up.tilt, 0) + low.tilt[0] * l - 0.22 * rel.tilt;
       b.head.rotation.y += mix(up.tilt, 1) + low.tilt[1] * l;
       b.head.rotation.z += mix(up.tilt, 2) + low.tilt[2] * l;
+      const X = this.react; // coice: a arma recua no ombro e a boca sobe um pouco
+      this.gunHolder.position.z += 0.028 * X.kick;
+      this.gunHolder.quaternion.premultiply(_q.setFromAxisAngle(_X, 0.035 * X.kick * (hung ? 0.3 : 1)));
       if (this.gun) moveParts(this.gun, type, rel, loading > 0);
     }
     // mãos presas à arma: transformação da arma em relação à pose modelada
@@ -718,6 +744,17 @@ export class HeroModel {
       _m2.multiply(_inv.makeTranslation(G.x, G.y, G.z)); // leva da pose de repouso à atual
       this.armTo(s, this.armRest[grip], _m2);
     }
+    if (this.react.tossT < 1) this.throwArm(this.armRest[grip]);
+  }
+
+  // Arremesso: a mão esquerda larga a arma, passa por trás da cabeça, estende o braço e volta.
+  throwArm(rest) {
+    const b = this.b, w = tossPose(this.react.tossT, _t);
+    _t.applyQuaternion(b.upp.quaternion).add(b.uaL.position); // alvo do punho
+    _t.lerp(_a.copy(b.haL.position), 1 - w).sub(rest.haL);
+    _q2.copy(b.haL.quaternion);
+    this.armTo('L', rest, _m.makeTranslation(_t.x, _t.y, _t.z));
+    b.haL.quaternion.copy(b.faL.quaternion).slerp(_q2, 1 - w);
   }
 
   // Manoplas: cada punho tem o seu alvo; o antebraço de metal segue do punho ao cotovelo.

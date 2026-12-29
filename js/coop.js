@@ -10,7 +10,7 @@ import { cleanFits } from './acessorios.js';
 import { TEAMS, WEAPONS, safePrimary, PRIMARY_IDS, HEAVY_IDS, SECONDARY_IDS, MELEE_IDS, NADE_IDS } from './config.js';
 import { HeavyPickups } from './ordnance.js';
 import { settings } from './settings.js';
-import { rayAABB, release } from './utils.js';
+import { release } from './utils.js';
 import { sanitizeLook, activeLook, playerName, nicknameProblem, cleanNickname } from './profiles.js';
 
 const SNAP_DT = 0.05; // 20 Hz
@@ -23,8 +23,6 @@ const _d = new THREE.Vector3();
 const _e = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _m = new THREE.Vector3();
-const oArr = [0, 0, 0];
-const dArr = [0, 0, 0];
 
 export const EMPTY_INPUT = {
   mouse: { dx: 0, dy: 0, left: false, right: false, leftPressed: false, rightPressed: false, wheel: 0 },
@@ -450,6 +448,21 @@ export function installCoop(Game) {
     }
   };
 
+  // Convidado: quem está neste ponto? Serve para o corpo certo reagir ao tiro ou fazer o gesto de lançar.
+  P.nearestBody = function (p, max) {
+    let best = null, bd = max;
+    for (const c of this.combatants) {
+      if (!c.alive || !c.model) continue;
+      const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z) + Math.max(0, c.pos.y - p.y, p.y - c.pos.y - 2);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  };
+  P.flinchNear = function (p, dir, def) {
+    const c = this.nearestBody(p, 0.8), y = c ? p.y - c.pos.y : 0;
+    if (c && c.model.flinch) c.model.flinch(c, dir, y < 0.75 ? 'legs' : y > 1.5 ? 'head' : 'body', def.damage, p);
+  };
+
   P.clientFx = function (f) {
     const c = this.byId(f.id);
     const L = this.listenerPos;
@@ -473,6 +486,7 @@ export function installCoop(Game) {
         } else if (e[3] === 2) {
           _d.subVectors(_e, _m).normalize();
           if (def.beam) this.effects.energyHit(_e, _d); else this.effects.blood(_e, _d, false);
+          this.flinchNear(_e, _d, def);
         }
       });
       if (c) c.spottedUntil = Math.max(c.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
@@ -480,6 +494,7 @@ export function installCoop(Game) {
       this.ordnance.remoteRocket(f);
     } else if (f.k === 'gr') {
       this.grenades.remote(f);
+      { const q = this.nearestBody(_e.set(f.p[0], f.p[1], f.p[2]), 1.6); if (q && q.model.toss) q.model.toss(); }
       if (L.distanceToSquared(_m.set(f.p[0], f.p[1], f.p[2])) < 500) this.audio.swing(false, _m);
     } else if (f.k === 'fu') {
       this.grenades.remoteSmoke(f);
@@ -505,15 +520,10 @@ export function installCoop(Game) {
     let best = path.end;
     let body = null;
     const wall = path.stop ? { n: new THREE.Vector3(path.stop.nx, path.stop.ny, path.stop.nz), mat: path.stop.mat } : null;
-    oArr[0] = o.x; oArr[1] = o.y; oArr[2] = o.z;
-    dArr[0] = d.x; dArr[1] = d.y; dArr[2] = d.z;
     for (const c of this.combatants) {
       if (c === shooter || !c.alive) continue;
-      for (const hb of c.hitboxes()) {
-        const r = rayAABB(oArr, dArr, hb, best);
-        if (r && r.t < best && !def.pierce) { best = r.t; body = c; }
-        else if (r && def.pierce && !body) body = c;
-      }
+      const r = c.hitRay(o, d, best);
+      if (r && !def.pierce) { best = r.t; body = c; } else if (r && !body) body = c;
     }
     const end = new THREE.Vector3();
     for (const s of path.soft) {
