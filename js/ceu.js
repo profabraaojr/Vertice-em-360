@@ -2,6 +2,7 @@
 // É desenhado por último e no infinito: só paga por ele a parte da tela que nada cobre.
 import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
+import { GRADE_GLSL, gradeUniforms } from './cor.js';
 
 /*
  * topo/meio: cor do alto e da faixa média (o horizonte é a cor da névoa do mapa) · cobertura: 0 a 1 ·
@@ -78,6 +79,9 @@ const CLOUDS = `uniform sampler2D uRuido; uniform float uT; uniform vec4 uNuvem;
 const FRAG = `uniform vec3 uTopo, uMeio, uHorizonte, uLuz, uSombra, uBrilho, uSol, uChao; uniform vec4 uSerra; uniform float uDisco;
   varying vec3 vDir;
   ${CLOUDS}
+  #if !defined(REFLEXO) && !defined(TONE_MAPPING)
+  ${GRADE_GLSL}
+  #endif
   void main() {
     vec3 d = normalize(vDir);
     float h = max(d.y, 0.0), s = max(dot(d, uSol), 0.0), perto = pow(s, 7.0);
@@ -126,7 +130,7 @@ const FRAG = `uniform vec3 uTopo, uMeio, uHorizonte, uLuz, uSombra, uBrilho, uSo
     #ifdef REFLEXO
       gl_FragColor = vec4(mix(uChao, min(cor, vec3(4.0)), smoothstep(-0.06, 0.03, d.y)), 1.0);
     #else
-      gl_FragColor = vec4(min(cor, vec3(1.0)), 1.0);
+      gl_FragColor = vec4(corrigir(min(cor, vec3(1.0))), 1.0);
       #include <colorspace_fragment>
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // sem faixas no degradê
     #endif
@@ -154,10 +158,10 @@ export function skyForReflection(theme, T, sunDir, ground) {
 }
 
 export function buildSky(theme, T, sunDir, low, rng) {
-  const g = new THREE.Group(), u = uniforms(theme, T, sunDir);
+  const g = new THREE.Group(), u = { ...uniforms(theme, T, sunDir), ...gradeUniforms };
   // sempre em volta da câmera, na profundidade máxima
   const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, defines: { ...(low ? { LEVE: 1 } : {}), ...(T.night ? { LUA: 1 } : {}) }, fragmentShader: FRAG,
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, defines: { PIVO: T.night ? '0.46' : '0.66', ...(low ? { LEVE: 1 } : {}), ...(T.night ? { LUA: 1 } : {}) }, fragmentShader: FRAG,
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }',
   }));
   dome.renderOrder = 5; dome.frustumCulled = false;

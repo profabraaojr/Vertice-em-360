@@ -24,6 +24,7 @@ import { Game } from './game.js';
 import { Menu } from './menu.js';
 import { Net } from './net.js';
 import { initGunEnvironment } from './guns.js';
+import { setGrade, applyGrade } from './cor.js';
 import { WeaponPreview } from './preview.js';
 import { showAgeNotice } from './idade.js';
 import { showIntro } from './apresentacao.js';
@@ -66,6 +67,7 @@ class App {
     initGunEnvironment(this.renderer); // reflexos do metal das armas
     this.preview = new WeaponPreview(this.renderer);
     this.scene = new THREE.Scene();
+    this.scene.onBeforeRender = (r) => applyGrade(r);
     this.camera = new THREE.PerspectiveCamera(settings.fov, window.innerWidth / window.innerHeight, 0.05, 500);
     this.camera.rotation.order = 'YXZ';
 
@@ -597,6 +599,7 @@ class App {
     const olhos = this.map.olhos;
     const gain = sight === 'termica' ? (this.map.night ? 2.4 / olhos : 0.42) : sight === 'noturna' ? (this.map.night ? 6 / olhos : 0.9) : cine ? Math.max(1, cine.gain / olhos) : this.nv ? 6 / olhos : 1;
     r.toneMappingExposure = this.map.exposure * gain;
+    setGrade(this.nv || sight ? '' : this.map.def.theme);
     r.render(this.scene, this.camera);
     if (sight === 'termica') renderHeat(r, this.scene, this.camera, this.game);
     const inGame = (this.state === 'playing' || this.state === 'paused') && this.game.active && this.game.player && this.game.player.alive && !this.game.bulletCam.active && !this.game.cine;
