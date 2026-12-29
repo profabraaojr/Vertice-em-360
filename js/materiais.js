@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { rim } from './luz.js';
 import { skyForReflection } from './ceu.js';
 import { recebeLuz } from './luzes.js';
+import { molha } from './chuva.js';
 
 // ---------- reflexo do ambiente ----------
 const cache = new Map();   // um por tema de mapa
 const followers = new Set(); // materiais de corpos e armas, que duram mais que um mapa
-let current = null;
+let current = null, chove = false;
 
 // Céu, horizonte e chão do tema, em um mapa de reflexo já filtrado por aspereza.
 export function setWorldEnvironment(renderer, theme, T) {
@@ -22,6 +23,7 @@ export function setWorldEnvironment(renderer, theme, T) {
     pmrem.dispose(); ball.geometry.dispose(); mat.dispose();
   }
   current = cache.get(theme);
+  chove = !!T.chuva;
   for (const m of followers) m.envMap = current;
 }
 export const worldEnvironment = () => current;
@@ -53,6 +55,7 @@ export function surface(m, kind) {
     uGasto: { value: new THREE.Vector4(S.lisa, S.gasta, ...(S.faixa || [0, 1])) },
     uTipo: { value: new THREE.Vector3(S.ferrugem || 0, S.brilho ?? 1, kind === 'metal' ? 0 : 1) }, // z: a cor do vértice é só sombra de contato,
   };
+  const agua = chove; // o material pertence ao mapa em que foi criado
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.fragmentShader = `uniform vec4 uGasto; uniform vec3 uTipo;\n${s.fragmentShader}`
@@ -62,13 +65,14 @@ export function surface(m, kind) {
           float gasto = uTipo.x > 0.5 ? smoothstep(0.2, 0.55, (hi - lo) / max(hi, 0.001)) : 1.0 - smoothstep(uGasto.z, uGasto.w, (t.r + t.g + t.b) / 3.0);
           roughnessFactor = mix(uGasto.x, uGasto.y, gasto); metalnessFactor *= 1.0 - gasto; }
         #endif`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${DIM('uTipo.y')}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${DIM(agua ? 'mix(uTipo.y, 1.0, molhado)' : 'uTipo.y')}`)
       // só o reflexo vem do céu: a luz difusa do mapa continua a mesma
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
         + '\n#if defined( USE_COLOR ) && defined( USE_ENVMAP )\nradiance *= mix(1.0, smoothstep(0.35, 1.0, vColor.g), uTipo.z);\n#endif');
     recebeLuz(s);
+    if (agua) molha(s);
   };
-  m.customProgramCacheKey = () => 'superficie';
+  m.customProgramCacheKey = () => (agua ? 'superficie-chuva' : 'superficie');
   return m;
 }
 const DIM = (k) => `material.specularColor *= ${k}; material.specularColorBlended *= ${k}; material.specularF90 *= ${k};`;

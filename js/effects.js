@@ -14,7 +14,7 @@ const PALETTE = {
   ruins: { chao: c(0xdcb676), piso: c(0xcfae7c), parede: c(0xd8b480) },
   range: { chao: c(0xc2aa7c), piso: c(0xb5b0a4), parede: c(0xb5aea0) },
 };
-PALETTE.night = PALETTE.city;
+PALETTE.night = { ...PALETTE.city, chao: c(0x7d848c) }; // chão molhado: borrifo de água, não poeira
 const C = { plastico: c(0x5a86c0), madeira: c(0xa98256), metal: c(0x8f9094), polvora: c(0xc9c9c6), fuligem: c(0x4a4744) };
 // força do disparo para o tamanho das nuvens (1 = fuzil comum); chumbo e submetralhadora contam menos
 const power = (def) => (def ? Math.max(0.45, Math.min(2.4, (def.pellets > 1 ? def.damage * 1.6 : def.damage) / 34)) : 1);

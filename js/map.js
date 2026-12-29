@@ -5,6 +5,7 @@ import { mulberry32 } from './utils.js';
 import { Malha } from './malha.js';
 import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
+import { montaChuva } from './chuva.js';
 import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
 import { buildSky } from './ceu.js';
@@ -178,7 +179,7 @@ function makeLayout(def) {
 
 export const MAPS = {
   ferrugem: { id: 'ferrugem', name: 'Distrito Ferrugem', tag: 'Dia', theme: 'city', top: TOP_URBAN, ring: 'urban', desc: 'Complexo industrial ao sol: depósitos, escritórios e um pátio de contêineres.' },
-  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob a lua. Nas sombras, os óculos de visão noturna (tecla X) fazem diferença.' },
+  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob chuva, com as luzes no asfalto molhado. Nas sombras, os óculos de visão noturna (tecla X) fazem diferença.' },
   selva: { id: 'selva', name: 'Selva Esmeralda', tag: 'Selva', theme: 'jungle', top: TOP_JUNGLE, ring: 'jungle', desc: 'Clareiras entre árvores altas, moitas que escondem, rochas e cabanas de bambu.' },
   estande: { id: 'estande', name: 'Centro de Treinamento', tag: 'Treino', theme: 'range', top: TOP_RANGE, training: true, desc: 'Estande de tiro de longa distância e dojô de cortes em bambu.' },
   ruinas: { id: 'ruinas', name: 'Ruínas de Aruanã', tag: 'Construção antiga', theme: 'ruins', top: TOP_RUINS, ring: 'ruins', desc: 'Templo de pedra ao entardecer: colunatas, câmaras e muros em ruínas.' },
@@ -431,7 +432,7 @@ const THEMES = {
     ...THEMES.city(),
     fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0xa4bbe8, 1.7], sunGlow: [0.45, 0.55, 0.8],
     hemi: [0x5a72a8, 0x3a4052, 1.35], lamp: [0xffc27a, 34, 4], lampGlow: 0xffd08a,
-    decor: 'night', exposure: 1, vmLight: 0.48, botView: 0.55, night: true,
+    decor: 'night', chuva: true, exposure: 1, vmLight: 0.48, botView: 0.55, night: true,
     olhos: 2.1, contorno: [0x86a4e0, 0.34], // quanto o mapa ganhou de luz (óculos, miras e cenas descontam) e luz de contorno dos corpos
     radar: { floor: '#15161a', inner: '#22232a' },
   }),
@@ -894,6 +895,14 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   const sky = buildSky(def.theme, T, sunDir, low, rng), skyDome = sky.dome;
   root.add(sky.group);
 
+  // chuva: usa os colisores já prontos para saber onde há telhado (js/chuva.js)
+  let chuva = null;
+  if (T.chuva) {
+    const longe = new THREE.Vector3(0, -99, 0), postes = [0, 1, 2, 3].map((i) => { const p = brilho.postes[i]; return p ? new THREE.Vector3(p[0], 4.2, p[1]) : longe; });
+    chuva = montaChuva({ boxes, half: HALF, luzes: { grupo: luzes.grupo, postes }, fundo: fogColor, low });
+    root.add(chuva.grupo);
+  }
+
   // ---------- navegação ----------
   const walk = [];
   for (let y = 0; y < N; y++) {
@@ -940,6 +949,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     out.dead = true;
     scene.remove(root);
     if (mapaLuz) mapaLuz.dispose();
+    if (chuva) chuva.dispose();
     const seen = new Set();
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -956,7 +966,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
 
   const out = {
     id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
-    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz, bandeiras,
+    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz, chuva, bandeiras,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });

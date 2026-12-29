@@ -593,6 +593,7 @@ class App {
     HeroModel.eye.copy(this.camera.position);
     HeroModel.zoom = Math.tan((this.camera.fov * Math.PI) / 360) / 0.7;
     const r = this.renderer;
+    if (this.map.chuva) this.map.chuva.tick(dt, r, this.camera, ar, settings.quality === 'alta' ? 0.5 : 0.35);
     // sombras do sol refeitas em quadros alternados: metade do custo, sem diferença visível
     this.odd = !this.odd;
     r.shadowMap.autoUpdate = false;

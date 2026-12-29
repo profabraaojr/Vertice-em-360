@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const MAX = 320, STRIDE = 13;
 
 // Ruído em nuvem que se repete sem emenda.
-function noiseTexture(n = 128) {
+export function noiseTexture(n = 128) {
   const data = new Uint8Array(n * n * 4), val = new Float32Array(n * n);
   let amp = 1, sum = 0;
   for (let f = 4; f <= 32; f *= 2) {

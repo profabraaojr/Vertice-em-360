@@ -14,7 +14,7 @@ const SKIES = {
   range: { topo: 0x2f6db8, meio: 0x8db6dc, cobertura: 0.4, luz: 0xffffff, sombra: 0xa7b2c2, veu: 0.4, disco: 0.02, serra: [0xb3a994, 0.075], escala: 0.9, rumo: [0.002, 0.0008333] },
   jungle: { topo: 0x4f93bd, meio: 0xa5c9cf, cobertura: 0.47, luz: 0xfffdf2, sombra: 0x93a8a4, veu: 0.35, disco: 0.02, serra: [0x7f9c85, 0.1], escala: 0.85, rumo: [0.001333, 0.001] },
   ruins: { topo: 0x3c5088, meio: 0xc58a86, cobertura: 0.46, luz: 0xffc98e, sombra: 0x86637c, veu: 0.75, disco: 0.034, serra: [0xb98264, 0.05], escala: 0.8, rumo: [0.001, 0.0005] },
-  night: { topo: 0x050812, meio: 0x0d1526, cobertura: 0.42, luz: 0x5a6b90, sombra: 0x0d131f, veu: 0.25, disco: 0.026, serra: [0x070a12, 0.05], escala: 0.9, rumo: [0.001667, 0.0006667] },
+  night: { topo: 0x050812, meio: 0x0d1526, cobertura: 0.72, luz: 0x5a6b90, sombra: 0x0d131f, veu: 0.25, disco: 0.026, serra: [0x070a12, 0.05], escala: 0.9, rumo: [0.001667, 0.0006667] },
 };
 export const skyOf = (theme) => SKIES[theme] || SKIES.city;
 

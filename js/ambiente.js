@@ -3,11 +3,12 @@
 import { rand } from './utils.js';
 
 // vento [Hz, Q, ganho]  folha: chiado das copas  rumor: cidade ao longe  zumbido: rede elétrica [Hz, ganho]
+// chuva: água no chão e, sob um teto, o tamborilar no telhado
 // sala: ar parado dos interiores  bichos: [som, intervalo mínimo, máximo, ganho]
 const NIVEL = 0.27; // medido em tests/sons.cjs contra o passo de um inimigo a 12 m
 export const CENAS = {
   city: { vento: [420, 0.6, 0.5], rumor: 0.5, sala: 0.5, bichos: [['pardal', 5, 13, 0.34], ['trem', 45, 90, 0.4], ['rangido', 22, 48, 0.2]] },
-  night: { vento: [340, 0.7, 0.45], rumor: 0.32, zumbido: [120, 0.07], sala: 0.55, bichos: [['grilo', 0.8, 1.5, 0.13], ['grilo2', 1.2, 2.4, 0.1], ['coruja', 18, 40, 0.34]] },
+  night: { vento: [340, 0.7, 0.45], rumor: 0.32, zumbido: [120, 0.07], sala: 0.55, chuva: 0.5, bichos: [['rangido', 22, 48, 0.2]] },
   jungle: { vento: [520, 0.5, 0.35], folha: 0.42, cigarra: 0.16, sala: 0.3, bichos: [['sabia', 4, 10, 0.36], ['tucano', 14, 30, 0.26], ['sapo', 9, 20, 0.26], ['pardal', 7, 16, 0.24]] },
   ruins: { vento: [480, 3.2, 0.95], sala: 0.65, cigarra: 0.06, bichos: [['gaviao', 20, 42, 0.3], ['pardal', 11, 24, 0.22], ['grilo', 2.2, 4.5, 0.06]] },
   range: { vento: [380, 0.6, 0.6], sala: 0.4, bichos: [['pardal', 8, 18, 0.26], ['gaviao', 35, 70, 0.22]] },
@@ -44,6 +45,11 @@ export class Ambience {
     this.vento = ruido('bandpass', vf, vq, 0, this.fora, 0.7);
     if (def.folha) this.folha = ruido('highpass', 2600, 0.5, 0, this.fora);
     if (def.rumor) ruido('lowpass', 150, 0.6, def.rumor * 0.22, this.fora, 0.5);
+    if (def.chuva) {
+      ruido('highpass', 1900, 0.4, def.chuva * 0.055, this.fora);
+      ruido('bandpass', 620, 0.5, def.chuva * 0.08, this.fora, 0.8);
+      this.telhado = ruido('bandpass', 900, 0.8, 0, bus, 0.55).g;
+    }
     if (def.zumbido) { osc('sine', def.zumbido[0], def.zumbido[1] * 0.16, bus); osc('sine', def.zumbido[0] * 2, def.zumbido[1] * 0.06, bus); }
     if (def.cigarra) { // chiado de cigarra: faixa estreita que pulsa depressa
       const m = gain(0.5, gain(def.cigarra * 0.16, this.fora));
@@ -63,7 +69,7 @@ export class Ambience {
     for (const n of this.nos) n.stop(t + 1);
     const b = this.bus;
     setTimeout(() => b.disconnect(), 1300);
-    this.bus = this.folha = this.cena = null;
+    this.bus = this.folha = this.telhado = this.cena = null;
   }
 
   // vel: vento da partida, m/s; dentro: sob um teto
@@ -77,6 +83,7 @@ export class Ambience {
     this.vento.b.frequency.setTargetAtTime(d.vento[0] * (0.75 + k * 0.6 * r), t, 0.4);
     if (this.folha) this.folha.g.gain.setTargetAtTime(d.folha * k * r * 0.035, t, 0.3);
     this.fora.frequency.setTargetAtTime(14000 * Math.pow(0.05, this.dentro), t, 0.1);
+    if (this.telhado) this.telhado.gain.setTargetAtTime(d.chuva * this.dentro * 0.11, t, 0.2);
     this.sala.gain.setTargetAtTime(d.sala * this.dentro * 0.09, t, 0.2);
     for (let i = 0; i < d.bichos.length; i++) {
       if ((this.timers[i] -= dt) > 0) continue;
