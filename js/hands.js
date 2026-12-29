@@ -8,6 +8,7 @@
 // Convenção do modelo de mão (sempre construída como mão DIREITA): +Z aponta para as pontas dos
 // dedos, +Y é o dorso, +X é o lado do polegar e do indicador. A mão esquerda é o espelho da
 // direita em relação ao plano central da arma (x = 0).
+import { fabric } from './materiais.js';
 import * as THREE from 'three';
 import { Kit } from './guns.js';
 import { mulberry32 } from './utils.js';
@@ -120,12 +121,8 @@ export function handMaterials(env, glove = '#34363a') {
     m.envMapIntensity = o.envMapIntensity ?? 0.3;
     return m;
   };
-  // tecido: brilho rasante ("sheen") que contorna dedos e dobras, como numa luva de verdade
   const cloth = (o) => {
-    const m = new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x5e6269) });
-    m.envMap = env;
-    m.envMapIntensity = 0.3;
-    return m;
+    return fabric(std(o));
   };
   const m = {
     finger: cloth({ map: fingerMap(glove), bumpMap: weaveBump(), bumpScale: 1.1, roughness: 0.88, metalness: 0 }),

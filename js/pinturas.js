@@ -57,9 +57,10 @@ export function paint(group, key, body) {
       const n = m.clone();
       n.color.set(role === 'base' ? '#ffffff' : P[role]);
       n.map = role === 'base' ? texture(key) : null;
-      n.metalness = u.kind === 'steel' ? 0.45 : 0.12;
-      n.roughness = 0.45; n.roughnessMap = null;
-      n.envMapIntensity = 0.5;
+      // aço colorido continua metal (anodizado); o resto é tinta brilhante, e o cabo, borracha fosca
+      n.metalness = role === 'tres' ? 1 : 0;
+      n.roughness = role === 'cabo' ? 0.85 : 0.3; n.roughnessMap = null;
+      n.envMapIntensity = role === 'cabo' ? 0.3 : role === 'tres' ? 1.1 : 0.6;
       painted.set(id, n);
     }
     o.material = painted.get(id);

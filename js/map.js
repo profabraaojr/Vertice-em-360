@@ -5,6 +5,7 @@ import { mulberry32 } from './utils.js';
 import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { roofRise } from './arquitetura.js';
+import { setWorldEnvironment } from './materiais.js';
 
 export const CELL = 2;
 // Lado do mapa carregado, em células. Os mapas de combate têm 52 (104 m); o Centro de Treinamento, 36.
@@ -541,6 +542,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   PAD = (N - 36) / 2;
   TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const T = THEMES[def.theme]();
+  setWorldEnvironment(renderer, def.theme, { top: T.sky, horizon: T.fog[0], ground: [T.hemi[1], Math.min(1, T.hemi[2] * 0.45)], glow: T.sunGlow, sunDir: new THREE.Vector3(...T.sunDir).normalize() });
   const rng = mulberry32(seed || 77);
   const boxes = []; // colisores {min,max,mat}
   const addCollider = (x0, y0, z0, x1, y1, z1, mat) => boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat });

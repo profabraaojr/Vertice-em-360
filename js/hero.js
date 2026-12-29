@@ -15,6 +15,7 @@
 import { fallPose, standUp } from './mortes.js';
 import * as THREE from 'three';
 import { buildGun } from './guns.js';
+import { fabric, followWorld, worldGun } from './materiais.js';
 import { camoTexture, lookColors, defaultLook } from './profiles.js';
 import { damp, lerp } from './utils.js';
 import { Gait, partArms } from './andar.js';
@@ -101,9 +102,9 @@ function shared(key, make) {
   if (!mats.has(key)) mats.set(key, make());
   return mats.get(key);
 }
-const cloth = (hex, k = 1) => shared(`pano${hex}|${k}`, () => std({ color: new THREE.Color(hex).multiplyScalar(k), vertexColors: true, roughness: 0.92 }));
-const camo = (id) => shared(`camo${id}`, () => std({ map: camoTexture(id), vertexColors: true, roughness: 0.95 }));
-const gearMat = (hex = 0xffffff) => shared(`equip${hex}`, () => std({ color: hex, vertexColors: true, roughness: 0.8, metalness: 0.05 }));
+const cloth = (hex, k = 1) => shared(`pano${hex}|${k}`, () => fabric(std({ color: new THREE.Color(hex).multiplyScalar(k), vertexColors: true })));
+const camo = (id) => shared(`camo${id}`, () => fabric(std({ map: camoTexture(id), vertexColors: true })));
+const gearMat = (hex = 0xffffff) => shared(`equip${hex}`, () => std({ color: hex, vertexColors: true, roughness: 0.85 }));
 
 // Pele: a textura guarda luminância (R), vermelhidão (G) e fios (B); as cores vêm do perfil.
 function skinMat(tex, face, c) {
@@ -209,14 +210,14 @@ const labelMat = (text) => shared(`sigla${text}`, () => std({ map: swatTex(text)
 const kitMaterial = (part, hex) => shared(`kit${part}|${hex}`, () => makeKitMaterial(part, hex));
 function makeKitMaterial(part, hex) {
   const [name, kind] = part.split('_');
-  const fabric = name === 'balaclava' || name === 'fleece' || name === 'tela';
-  if (kind === 'g') return std({ color: 0x20282e, roughness: 0.08, metalness: 0.2, transparent: true, opacity: name === 'gas' ? 0.42 : 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const woven = name === 'balaclava' || name === 'fleece' || name === 'tela';
+  if (kind === 'g') return followWorld(std({ color: 0x20282e, roughness: 0.06, transparent: true, opacity: name === 'gas' ? 0.42 : 0.3, depthWrite: false, side: THREE.DoubleSide }));
   if (kind === 's') return labelMat('S.W.A.T.');
-  if (kind === 'm') return std({ map: meshTex(), vertexColors: true, roughness: 0.95 });
+  if (kind === 'm') return fabric(std({ map: meshTex(), vertexColors: true }));
   const color = new THREE.Color(kind === 'p' || name === 'gas' ? 0x2b2d31 : hex);
   if (hex === 0x18191c && kind === 'c' && name !== 'gas') color.setHex(0x232529); // preto com relevo legível
   if (kind === 'c') color.multiplyScalar(1.3); // a oclusão gravada nos vértices vai até 1/1,3
-  return std({ color, vertexColors: true, roughness: fabric ? 0.96 : 0.58, metalness: fabric ? 0 : 0.08 });
+  return woven ? fabric(std({ color, vertexColors: true })) : std({ color, vertexColors: true, roughness: 0.5 });
 }
 
 const BONES = ['pel', 'upp', 'aim', 'head', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'uaL', 'faL', 'haL', 'uaR', 'faR', 'haR'];
@@ -424,7 +425,7 @@ export class HeroModel {
       } else {
         for (const k of ['b', 'c']) { part(civis, `camisa_${k}`, cloth(st.shirt || 0x8a9bb0), k); part(civis, `maos_${k}`, shared(`mao${c.skin}`, () => std({ color: c.skin, vertexColors: true, roughness: 0.65 })), k); }
       }
-      part(civis, 'algema', shared('algema', () => std({ vertexColors: true, roughness: 0.3, metalness: 0.8 })), 'c');
+      part(civis, 'algema', shared('algema', () => followWorld(std({ vertexColors: true, roughness: 0.25, metalness: 1 }))), 'c');
     }
     // cabeça: com capacete ou máscara, orelhas, cabelo e barba se acomodam
     const hn = this.hero ? 'cabeca' : `rosto_${face}`;
@@ -469,6 +470,7 @@ export class HeroModel {
     if (this.gun) this.gun.group.removeFromParent();
     this.dropped = null;
     this.gun = buildGun(def, true);
+    worldGun(this.gun.group);
     this.fists = def.model.type === 'gauntlet';
     const t = def.model.type;
     const blade = t === 'katana' || t === 'nodachi', knife = t === 'knife';

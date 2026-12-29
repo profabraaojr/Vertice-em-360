@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
 import { buildArchitecture } from './arquitetura.js';
+import { surface, worldEnvironment } from './materiais.js';
 
 const BIN = {
   pecas: 'assets/mapas/pecas.bin', cidade: 'assets/mapas/cidade.bin', selva: 'assets/mapas/selva.bin',
@@ -21,23 +22,23 @@ const TEX = {
   folhas: ['assets/mapas/folhas.webp'], fachada: ['assets/mapas/fachada.webp'],
 };
 
-// material de cada parte: [textura, metros por repetição, cor, aspereza, metal]
+// material de cada parte: [textura, metros por repetição, cor, superfície (quando não é a da textura)]
 const CITY = {
-  bin: 'cidade', fora: ['concreto', 4, 0xffffff, 0.92], dentro: ['tijolo', 4, 0xffffff, 0.95], chao: ['asfalto', 7, 0xffffff, 0.97],
-  piso: ['piso', 4, 0xffffff, 0.7], teto: ['concreto', 4, 0xd8d4cc, 0.95], remate: ['metal', 2.5, 0x6b7074, 0.6, 0.2], cobertura: ['telha', 3, 0xffffff, 0.6, 0.15],
+  bin: 'cidade', fora: ['concreto', 4, 0xffffff], dentro: ['tijolo', 4, 0xffffff], chao: ['asfalto', 7, 0xffffff],
+  piso: ['piso', 4, 0xffffff], teto: ['concreto', 4, 0xd8d4cc], remate: ['metal', 2.5, 0x6b7074, 'aco'], cobertura: ['telha', 3, 0xffffff],
 };
 const LOOK = {
   city: CITY, night: CITY, range: { ...CITY, bin: 'treino' },
   jungle: {
-    bin: 'selva', fora: ['pedra', 4, 0xffffff, 0.95], dentro: ['bambu', 4, 0xffffff, 0.8], chao: ['mata', 6, 0xffffff, 1],
-    piso: ['tabuas', 3, 0xffffff, 0.8], teto: ['palha', 3, 0xb0a080, 1], remate: ['tabuas', 2, 0xb8a080, 0.85], cobertura: ['palha', 2.6, 0xffffff, 1],
+    bin: 'selva', fora: ['pedra', 4, 0xffffff], dentro: ['bambu', 4, 0xffffff], chao: ['mata', 6, 0xffffff],
+    piso: ['tabuas', 3, 0xffffff, 'tabua'], teto: ['palha', 3, 0xb0a080], remate: ['tabuas', 2, 0xb8a080], cobertura: ['palha', 2.6, 0xffffff],
   },
   ruins: {
-    bin: 'ruinas', fora: ['arenito', 4, 0xffffff, 0.95], dentro: ['arenito', 4, 0xe2cfb0, 0.95], chao: ['areia', 6, 0xffffff, 1],
-    piso: ['laje', 4, 0xffffff, 0.85], teto: ['laje', 4, 0xe0d0b4, 0.95], remate: ['arenito', 5, 0xf4e6cc, 0.9], cobertura: ['laje', 5, 0xffffff, 0.95],
+    bin: 'ruinas', fora: ['arenito', 4, 0xffffff], dentro: ['arenito', 4, 0xe2cfb0], chao: ['areia', 6, 0xffffff],
+    piso: ['laje', 4, 0xffffff], teto: ['laje', 4, 0xe0d0b4], remate: ['arenito', 5, 0xf4e6cc], cobertura: ['laje', 5, 0xffffff],
   },
 };
-const PROP = { madeira: ['tabuas', 1.6, 0.85], metal: ['metal', 2.4, 0.6, 0.15], rocha: ['rocha', 2.2, 0.95], casca: ['casca', 1.4, 1], arenito: ['arenito', 5, 0.95] };
+const PROP = { madeira: ['tabuas', 1.6], metal: ['metal', 2.4], rocha: ['rocha', 2.2], casca: ['casca', 1.4], arenito: ['arenito', 5] }; // [textura, metros por repetição]
 
 const bins = {}, texs = {};
 async function loadBin(k) {
@@ -122,13 +123,14 @@ export async function loadScenery(theme, spec, HALF, low) {
   root.name = 'cenario';
   const rng = mulberry32(91);
   const mats = new Map();
-  const mat = async (tex, color = 0xffffff, rough = 0.9, metal = 0, extra = {}) => {
-    const key = [tex, JSON.stringify(color), rough, metal, JSON.stringify(extra)].join();
+  // kind: como a superfície responde à luz (js/materiais.js); por padrão, conforme a textura
+  const mat = async (tex, color = 0xffffff, kind = tex) => {
+    const key = [tex, JSON.stringify(color), kind].join();
     if (!mats.has(key)) {
       const [map, normalMap] = await Promise.all([getTex(tex, 0), !low && TEX[tex][1] ? getTex(tex, 1) : null]);
       // qualidade baixa: iluminação simples, bem mais barata por pixel
-      mats.set(key, low ? new THREE.MeshLambertMaterial({ map, color, vertexColors: true, ...extra })
-        : new THREE.MeshStandardMaterial({ map, normalMap, color, roughness: rough, metalness: metal, vertexColors: true, ...extra }));
+      mats.set(key, low ? new THREE.MeshLambertMaterial({ map, color, vertexColors: true })
+        : surface(new THREE.MeshStandardMaterial({ map, normalMap, color, vertexColors: true }), kind));
     }
     return mats.get(key);
   };
@@ -139,8 +141,8 @@ export async function loadScenery(theme, spec, HALF, low) {
   const PARTS = ['fora', 'dentro', 'piso', 'teto', 'remate', 'chao', 'cobertura'];
   const built = spec.plan ? buildArchitecture(spec.plan, HALF, theme, Object.fromEntries(PARTS.map((k) => [k, L[k][1]]))) : null;
   await Promise.all(PARTS.filter((k) => (built ? built[k] : arch.meta[k])).map(async (k) => {
-    const [tex, tile, color, rough, metal] = L[k];
-    const mt = await mat(tex, color, rough, metal);
+    const [tex, tile, color, kind] = L[k];
+    const mt = await mat(tex, color, kind);
     for (const g of quarters(built ? built[k] : geometry(arch, k, tile))) {
       const m = new THREE.Mesh(g, mt);
       m.castShadow = k === 'fora' || k === 'dentro' || k === 'cobertura';
@@ -155,7 +157,7 @@ export async function loadScenery(theme, spec, HALF, low) {
   const put = async (name, list, shadow = true, tint = 0xffffff, material = null) => {
     if (!list.length) return;
     const src = PROP[kit.meta[name].mat];
-    const mt = material || await mat(src[0], tint, src[2], src[3] || 0);
+    const mt = material || await mat(src[0], tint);
     const g = geometry(kit, name, src ? src[1] : 1);
     // um grupo por quadrante: o que está fora da vista (e da área de sombra) não é desenhado
     const parts = list.length > 10 ? [0, 1, 2, 3].map((q) => list.filter((o) => (o.x > 0 ? 1 : 0) + (o.z > 0 ? 2 : 0) === q)) : [list];
@@ -193,7 +195,7 @@ export async function loadScenery(theme, spec, HALF, low) {
     });
     jobs.push(put('conteiner', list));
     // na cidade os tambores são bombonas de plástico: a munição atravessa
-    const plastic = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0, vertexColors: true });
+    const plastic = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0, vertexColors: true, envMap: low ? null : worldEnvironment(), envMapIntensity: 0.4 });
     jobs.push(put('barril', spec.barrels.map(([x, z], i) => ({ x, z, r: rng() * 6, c: [0x1f5fbf, 0x2b74d0, 0x1a4f9e, 0x1f5fbf][i % 4] })), true, 0xffffff, plastic));
   } else if (theme === 'jungle') {
     jobs.push(put('rochaBaixa', spec.crates.map((c) => ({ x: c.x, z: c.z, r: c.r * quarter })), true, 0xa8a698));

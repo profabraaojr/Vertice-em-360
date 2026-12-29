@@ -185,8 +185,8 @@ export class Windsock {
     ring.position.z = -0.32;
     this.swivel.add(ring);
     // gomos do tecido (cada um filho do anterior: as curvaturas se somam até a ponta)
-    const orange = new THREE.MeshStandardMaterial({ color: 0xff5a14, roughness: 0.85, side: THREE.DoubleSide });
-    const white = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.85, side: THREE.DoubleSide });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xff5a14, roughness: 1, side: THREE.DoubleSide });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 1, side: THREE.DoubleSide });
     this.segs = [];
     let parent = new THREE.Group();
     parent.position.z = -0.32;

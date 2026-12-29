@@ -1,6 +1,7 @@
 // Arma em primeira pessoa: cena própria sobreposta ao mundo, com mãos e animações procedurais.
 import * as THREE from 'three';
 import { buildGun, Kit, gunMat, gunEnvironment } from './guns.js';
+import { fabric } from './materiais.js';
 import { damp, lerp, clamp } from './utils.js';
 import { muzzleFlash } from './textures.js';
 import { camoTexture } from './profiles.js';
@@ -369,24 +370,13 @@ export class ViewModel {
     const sleeveCloth = () => {
       const m = SLEEVE ? SLEEVE.clone() : new THREE.MeshStandardMaterial({ map: camoTexture('mata'), roughness: 0.95 });
       if (m.map) m.color.setScalar(0.55);
-      return m;
+      return fabric(m);
     };
     if (t === 'gauntlet') {
       const m = sleeveCloth();
       fists = new FistArms(gun, [new Sleeve(m, 11), new Sleeve(m, 23)], m);
     } else if (rig) {
       arms = new Arms(this.gloves, sleeveCloth(), t);
-      // de lado e de perto, o metal espelhado ficaria preto: acabamento mais fosco só nesta visão
-      const soft = new Map();
-      gun.group.traverse((o) => {
-        if (!o.isMesh || !o.material.isMeshStandardMaterial || o.material.transparent) return;
-        if (!soft.has(o.material)) {
-          const m = o.material.clone();
-          if (m.metalness > 0.3) { m.metalness *= 0.4; m.color.multiplyScalar(1.4); m.roughness = Math.max(0.68, m.roughness); }
-          soft.set(o.material, m);
-        }
-        o.material = soft.get(o.material);
-      });
       holder.add(arms.hand.e, arms.hand.d);
     } else holder.add(buildHands(t, gun).main);
     if (pistol && !rig) holder.scale.setScalar(1.3);

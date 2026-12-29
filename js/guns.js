@@ -23,7 +23,7 @@ const texCache = new Map();
 export function initGunEnvironment(renderer) {
   if (ENV) return ENV;
   const scene = new THREE.Scene();
-  const room = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial({ color: 0x1c1f24, side: THREE.BackSide }));
+  const room = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial({ color: 0x5c616a, side: THREE.BackSide }));
   scene.add(room);
   const panel = (w, h, x, y, z, ry, rx, color, power) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
@@ -32,10 +32,12 @@ export function initGunEnvironment(renderer) {
     scene.add(m);
   };
   panel(6, 4, 0, 4.9, 0, 0, Math.PI / 2, 0xffffff, 4.5); // teto
-  panel(3, 5, -4.9, 0.5, 1, Math.PI / 2, 0, 0xffe2b8, 3.5); // lateral quente
+  panel(7, 4, -4.9, 1.6, 1.2, Math.PI / 2, 0, 0xffe2b8, 3.5); // lateral quente
   panel(2, 5, 4.9, 0.5, -1.5, -Math.PI / 2, 0, 0xb8d4ff, 2.6); // lateral fria
   panel(5, 1.2, 0, 1.5, -4.9, 0, 0, 0xffffff, 2); // faixa frontal
-  panel(8, 8, 0, -4.9, 0, 0, -Math.PI / 2, 0x6a5a48, 0.6); // chão
+  panel(8, 8, 0, -4.9, 0, 0, -Math.PI / 2, 0x6a5a48, 1.2); // chão
+  panel(6, 3.4, -2.4, -1.4, -4.88, 0, 0, 0xd8d6d2, 1.25); // claridade à frente e à esquerda: é o que a lateral da arma reflete
+  panel(3, 3, -2.6, 2.6, 4.9, 0, 0, 0xf2f5ff, 3); // janela atrás de quem atira: corre pelas faces planas
   const pmrem = new THREE.PMREMGenerator(renderer);
   ENV = pmrem.fromScene(scene, 0.03).texture;
   pmrem.dispose();
@@ -104,7 +106,8 @@ const checkerTex = () => canvasTex('checker', 64, 64, (ctx, w, h) => {
 }, 60);
 
 // aço escovado: riscos longos ao longo do comprimento
-const brushedTex = () => canvasTex('brushed', 256, 64, (ctx, w, h) => {
+const brushedTex = () => { const t = brushed(); t.colorSpace = THREE.NoColorSpace; return t; }; // medida, não cor
+const brushed = () => canvasTex('brushed', 256, 64, (ctx, w, h) => {
   const rng = mulberry32(73);
   ctx.fillStyle = '#9a9a9a';
   ctx.fillRect(0, 0, w, h);
@@ -136,28 +139,29 @@ const itoTex = (hex) => canvasTex(`ito${hex}`, 64, 64, (ctx, w, h) => {
   }
 }, 30);
 
+const BLUED = new THREE.Color(0xaeb1b6);
 function mat(kind, color = 0xffffff, extra = {}) {
   const key = `${kind}|${color}|${JSON.stringify(extra)}`;
   if (matCache.has(key)) return matCache.get(key);
   let m;
   switch (kind) {
-    case 'steel': m = new THREE.MeshStandardMaterial({ color, metalness: 0.92, roughness: 0.34, roughnessMap: brushedTex() }); break;
-    case 'gunmetal': m = new THREE.MeshStandardMaterial({ color, metalness: 0.8, roughness: 0.5, roughnessMap: brushedTex() }); break;
-    case 'polymer': m = new THREE.MeshStandardMaterial({ color, metalness: 0.04, roughness: 0.82, bumpMap: grainTex(), bumpScale: 0.6 }); break;
+    case 'steel': m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.42, roughnessMap: brushedTex() }); break;
+    case 'gunmetal': m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.56, roughnessMap: brushedTex() }); m.color.multiplyScalar(1.6).lerp(BLUED, 0.2); break; // aço oxidado: escuro, mas ainda reflete
+    case 'polymer': m = new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.78, bumpMap: grainTex(), bumpScale: 0.6 }); break;
     case 'rubber': m = new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.96, bumpMap: grainTex(), bumpScale: 0.9 }); break;
-    case 'checker': m = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.55, bumpMap: checkerTex(), bumpScale: 1.6, map: checkerTex() }); break;
+    case 'checker': m = new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.7, bumpMap: checkerTex(), bumpScale: 1.6, map: checkerTex() }); break;
     case 'wood': m = new THREE.MeshStandardMaterial({ color, map: woodTex(), metalness: 0, roughness: 0.52 }); break;
-    case 'brass': m = new THREE.MeshStandardMaterial({ color, metalness: 0.95, roughness: 0.28 }); break;
+    case 'brass': m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.38 }); break;
     case 'glass': m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.04 }); break;
     case 'glow': m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: extra.power ?? 1.3, roughness: 0.3, metalness: 0 }); break;
     case 'lens': m = new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false }); break;
     case 'ito': m = new THREE.MeshStandardMaterial({ map: itoTex(color), roughness: 0.85, metalness: 0 }); break;
     case 'bore': m = new THREE.MeshBasicMaterial({ color: 0x050505 }); break;
-    default: m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.2 });
+    default: m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0 });
   }
   if (m.isMeshStandardMaterial) {
     m.envMap = ENV;
-    const dielectric = kind === 'polymer' || kind === 'rubber' || kind === 'wood' || kind === 'ito' || kind === 'glow';
+    const dielectric = kind === 'polymer' || kind === 'rubber' || kind === 'wood' || kind === 'ito' || kind === 'glow' || kind === 'checker';
     m.envMapIntensity = extra.env ?? (kind === 'glass' ? 1.8 : dielectric ? 0.3 : 1.0);
   }
   m.userData = { kind, color };
