@@ -6,6 +6,7 @@ import { Malha } from './malha.js';
 import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { montaChuva } from './chuva.js';
+import { montaNevoa } from './nevoa.js';
 import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
 import { buildSky } from './ceu.js';
@@ -180,7 +181,7 @@ function makeLayout(def) {
 export const MAPS = {
   ferrugem: { id: 'ferrugem', name: 'Distrito Ferrugem', tag: 'Dia', theme: 'city', top: TOP_URBAN, ring: 'urban', desc: 'Complexo industrial ao sol: depósitos, escritórios e um pátio de contêineres.' },
   noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob chuva, com as luzes no asfalto molhado. Nas sombras, os óculos de visão noturna (tecla X) fazem diferença.' },
-  selva: { id: 'selva', name: 'Selva Esmeralda', tag: 'Selva', theme: 'jungle', top: TOP_JUNGLE, ring: 'jungle', desc: 'Clareiras entre árvores altas, moitas que escondem, rochas e cabanas de bambu.' },
+  selva: { id: 'selva', name: 'Selva Esmeralda', tag: 'Amanhecer', theme: 'jungle', top: TOP_JUNGLE, ring: 'jungle', desc: 'Amanhecer na mata: neblina rasteira cortada pelo sol, clareiras, moitas que escondem, rochas e cabanas de bambu.' },
   estande: { id: 'estande', name: 'Centro de Treinamento', tag: 'Treino', theme: 'range', top: TOP_RANGE, training: true, desc: 'Estande de tiro de longa distância e dojô de cortes em bambu.' },
   ruinas: { id: 'ruinas', name: 'Ruínas de Aruanã', tag: 'Construção antiga', theme: 'ruins', top: TOP_RUINS, ring: 'ruins', desc: 'Templo de pedra ao entardecer: colunatas, câmaras e muros em ruínas.' },
 };
@@ -421,17 +422,19 @@ const THEMES = {
     barrels: [0x2b62b8, 0x2b62b8],
     fog: [0xcfc8ba, 80, 290], sunDir: [0.55, 0.78, 0.32], sun: [0xffe7c4, 3.1], sunGlow: [1, 0.85, 0.6],
     hemi: [0xd6e8fc, 0x9a8468, 2.3], lamp: [0xffd9a0, 22, 6], lampGlow: 0xffe2a8,
+    nevoa: { alcance: 34, po: 0.06, corAr: 0xcfc8ba, corSol: 0xffe7c4, corPo: 0x6e665c, corPoSol: 0xffdca0, corLamp: 0xffe0b0, cone: 1 },
     decor: 'city', stripes: true, exposure: 1, vmLight: 1, botView: 1, night: false,
     radar: { floor: '#24231f', inner: '#34332f' },
   }),
   range: () => ({
     ...THEMES.city(),
-    fog: [0xd2c6ae, 170, 470], decor: 'range', stripes: false, botView: 1,
+    fog: [0xd2c6ae, 170, 470], decor: 'range', stripes: false, botView: 1, nevoa: null,
   }),
   night: () => ({
     ...THEMES.city(),
     fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0xa4bbe8, 1.7], sunGlow: [0.45, 0.55, 0.8],
     hemi: [0x5a72a8, 0x3a4052, 1.35], lamp: [0xffc27a, 34, 4], lampGlow: 0xffd08a,
+    nevoa: { alcance: 34, po: 0.05, corAr: 0x0a0e18, corSol: 0x5a6b90, corPo: 0x1a1a20, corPoSol: 0x3c4c74, corLamp: 0xffb870, lamp: 0.9, cone: 1 },
     decor: 'night', chuva: true, exposure: 1, vmLight: 0.48, botView: 0.55, night: true,
     olhos: 2.1, contorno: [0x86a4e0, 0.34], // quanto o mapa ganhou de luz (óculos, miras e cenas descontam) e luz de contorno dos corpos
     radar: { floor: '#15161a', inner: '#22232a' },
@@ -447,8 +450,10 @@ const THEMES = {
     blocks: [std({ color: 0x7a7a6a, roughness: 0.95 }), std({ color: 0x7a7a6a, roughness: 0.95 })],
     blockMat: 'concrete', crateMat: 'concrete', barrelMat: 'wood',
     barrels: [0x6a5230, 0x4a5a34],
-    fog: [0xa9bda4, 34, 170], sunDir: [0.35, 0.86, 0.38], sun: [0xfff1c9, 2.7], sunGlow: [1, 0.9, 0.7],
-    hemi: [0xe0f0d8, 0x5e6e48, 2.3], lamp: [0xffb060, 16, 4], lampGlow: 0xffb866,
+    // amanhecer: sol baixo entre as árvores e neblina rasteira
+    fog: [0xd8c8a4, 38, 175], sunDir: [0.62, 0.44, 0.5], sun: [0xffcf8a, 3.4], sunGlow: [1, 0.74, 0.48],
+    hemi: [0xdcecea, 0x66704a, 2.35],
+    nevoa: { alcance: 60, ar: 0.028, chao: 0.022, altura: 1.3, foco: 0.45, media: 0.45, po: 0.07, corAr: 0x7d9088, corSol: 0xffd6a6, corPo: 0x5a4e38, corPoSol: 0xf0b868, corLamp: 0xffa850 }, lamp: [0xffb060, 34, 4], lampGlow: 0xffb866,
     decor: 'jungle', stripes: false, exposure: 1, vmLight: 0.9, botView: 0.85, night: false,
     radar: { floor: '#1d2a18', inner: '#3a3222' },
   }),
@@ -465,6 +470,7 @@ const THEMES = {
     barrels: [0xa8643a, 0x8a4e2c],
     fog: [0xe4b88a, 75, 280], sunDir: [0.78, 0.4, 0.36], sun: [0xffc48a, 3.0], sunGlow: [1, 0.7, 0.4],
     hemi: [0xf6dcd0, 0xa8845c, 2.0], lamp: [0xff9a40, 18, 4], lampGlow: 0xff8a30,
+    nevoa: { alcance: 34, po: 0.045, corAr: 0xe4b88a, corSol: 0xffd09a, corPo: 0x6a4c36, corPoSol: 0xffb874, corLamp: 0xff8a34, lamp: 0.8 },
     decor: 'ruins', stripes: false, exposure: 1, vmLight: 1, botView: 1, night: false,
     radar: { floor: '#2a2418', inner: '#3c3424' },
   }),
@@ -603,6 +609,14 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   // nos mapas gerados a cobertura também passa por cima da mobília
   const indoor = plan && plan.buildings.some.bind(plan.buildings);
   const interiorRects = greedyRects((x, y) => charAt(x, y) === ',' || (indoor && !'#wd'.includes(charAt(x, y)) && indoor((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)));
+  // tudo o que fica sob telhado: nas plantas fixas a mobília interna tem telhado desenhado, mas sem colisor
+  const sobTeto = new Set(), fila = [];
+  for (const r of interiorRects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { sobTeto.add(y * N + x); fila.push([x, y]); }
+  while (fila.length) {
+    const [x, y] = fila.pop();
+    for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (!'#wd.,AZ'.includes(charAt(i, j)) && !sobTeto.has(j * N + i)) { sobTeto.add(j * N + i); fila.push([i, j]); }
+  }
+  const tetos = greedyRects((x, y) => sobTeto.has(y * N + x)).map((r) => [X0(r.x), Z0(r.y), X0(r.x + r.w), Z0(r.y + r.h)]);
   const lampSpots = [];
   for (const r of interiorRects) {
     const x0 = X0(r.x), z0 = Z0(r.y), x1 = X0(r.x + r.w), z1 = Z0(r.y + r.h);
@@ -899,8 +913,15 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   let chuva = null;
   if (T.chuva) {
     const longe = new THREE.Vector3(0, -99, 0), postes = [0, 1, 2, 3].map((i) => { const p = brilho.postes[i]; return p ? new THREE.Vector3(p[0], 4.2, p[1]) : longe; });
-    chuva = montaChuva({ boxes, half: HALF, luzes: { grupo: luzes.grupo, postes }, fundo: fogColor, low });
+    chuva = montaChuva({ boxes, tetos, half: HALF, luzes: { grupo: luzes.grupo, postes }, fundo: fogColor, low });
     root.add(chuva.grupo);
+  }
+
+  // neblina e poeira iluminadas pelo sol e pelas lâmpadas (js/nevoa.js)
+  let nevoa = null;
+  if (T.nevoa && !low) {
+    nevoa = montaNevoa({ n: T.nevoa, sun, sunDir, half: HALF, lampadas: brilho.salas.map((s) => ({ x: s.x, y: WALL_H - 0.6, z: s.z })), rects: tetos });
+    root.add(nevoa.grupo);
   }
 
   // ---------- navegação ----------
@@ -950,6 +971,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     scene.remove(root);
     if (mapaLuz) mapaLuz.dispose();
     if (chuva) chuva.dispose();
+    if (nevoa) nevoa.dispose();
     const seen = new Set();
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -966,7 +988,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
 
   const out = {
     id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
-    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz, chuva, bandeiras,
+    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz, chuva, nevoa, bandeiras,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });

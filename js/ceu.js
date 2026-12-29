@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
 import { GRADE_GLSL, gradeUniforms } from './cor.js';
+import { NEVOA_GLSL, nevoaUniforms } from './nevoa.js';
 
 /*
  * topo/meio: cor do alto e da faixa média (o horizonte é a cor da névoa do mapa) · cobertura: 0 a 1 ·
@@ -12,7 +13,7 @@ import { GRADE_GLSL, gradeUniforms } from './cor.js';
 const SKIES = {
   city: { topo: 0x2f6db8, meio: 0x86b2dc, cobertura: 0.44, luz: 0xffffff, sombra: 0x9fadc0, veu: 0.3, disco: 0.02, serra: [0xb0b2b4, 0.05], escala: 1, rumo: [0.002, 0.0008333] },
   range: { topo: 0x2f6db8, meio: 0x8db6dc, cobertura: 0.4, luz: 0xffffff, sombra: 0xa7b2c2, veu: 0.4, disco: 0.02, serra: [0xb3a994, 0.075], escala: 0.9, rumo: [0.002, 0.0008333] },
-  jungle: { topo: 0x4f93bd, meio: 0xa5c9cf, cobertura: 0.47, luz: 0xfffdf2, sombra: 0x93a8a4, veu: 0.35, disco: 0.02, serra: [0x7f9c85, 0.1], escala: 0.85, rumo: [0.001333, 0.001] },
+  jungle: { topo: 0x4a7fb4, meio: 0xe0b48c, cobertura: 0.44, luz: 0xffe0b0, sombra: 0x9a8c98, veu: 0.55, disco: 0.028, serra: [0x8c9478, 0.1], escala: 0.85, rumo: [0.001333, 0.001] },
   ruins: { topo: 0x3c5088, meio: 0xc58a86, cobertura: 0.46, luz: 0xffc98e, sombra: 0x86637c, veu: 0.75, disco: 0.034, serra: [0xb98264, 0.05], escala: 0.8, rumo: [0.001, 0.0005] },
   night: { topo: 0x050812, meio: 0x0d1526, cobertura: 0.72, luz: 0x5a6b90, sombra: 0x0d131f, veu: 0.25, disco: 0.026, serra: [0x070a12, 0.05], escala: 0.9, rumo: [0.001667, 0.0006667] },
 };
@@ -79,6 +80,9 @@ const CLOUDS = `uniform sampler2D uRuido; uniform float uT; uniform vec4 uNuvem;
 const FRAG = `uniform vec3 uTopo, uMeio, uHorizonte, uLuz, uSombra, uBrilho, uSol, uChao; uniform vec4 uSerra; uniform float uDisco;
   varying vec3 vDir;
   ${CLOUDS}
+  #ifndef REFLEXO
+  ${NEVOA_GLSL}
+  #endif
   #if !defined(REFLEXO) && !defined(TONE_MAPPING)
   ${GRADE_GLSL}
   #endif
@@ -132,6 +136,7 @@ const FRAG = `uniform vec3 uTopo, uMeio, uHorizonte, uLuz, uSombra, uBrilho, uSo
     #else
       gl_FragColor = vec4(corrigir(min(cor, vec3(1.0))), 1.0);
       #include <colorspace_fragment>
+      if (uNevoaK.z > 0.0) { vec4 ar = nevoaAte(1e4); gl_FragColor.rgb = gl_FragColor.rgb * ar.a + ar.rgb; }
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // sem faixas no degradê
     #endif
   }`;
@@ -158,7 +163,7 @@ export function skyForReflection(theme, T, sunDir, ground) {
 }
 
 export function buildSky(theme, T, sunDir, low, rng) {
-  const g = new THREE.Group(), u = { ...uniforms(theme, T, sunDir), ...gradeUniforms };
+  const g = new THREE.Group(), u = { ...uniforms(theme, T, sunDir), ...gradeUniforms, ...nevoaUniforms };
   // sempre em volta da câmera, na profundidade máxima
   const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, defines: { PIVO: T.night ? '0.46' : '0.66', ...(low ? { LEVE: 1 } : {}), ...(T.night ? { LUA: 1 } : {}) }, fragmentShader: FRAG,

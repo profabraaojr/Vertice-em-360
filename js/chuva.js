@@ -65,13 +65,16 @@ export function molha(s) {
 }
 
 // Altura do que tapa o céu em cada ponto da planta.
-function mapaDeAltura(boxes, half) {
+function mapaDeAltura(boxes, half, tetos) {
   const n = Math.round((half * 2) / CEL), h = new Uint8Array(n * n);
   for (const { min, max, mat } of boxes) {
     if (mat === 'plastic') continue; // bombonas: a caixa é maior do que elas e deixaria um quadrado seco em volta
     const v = Math.min(255, Math.round((max[1] / ALT) * 255)), a = (x) => Math.max(0, Math.round((x + half) / CEL)), b = (x) => Math.min(n, Math.round((x + half) / CEL));
     for (let j = a(min[2]); j < b(max[2]); j++) for (let i = a(min[0]); i < b(max[0]); i++) if (h[j * n + i] < v) h[j * n + i] = v;
   }
+  // vão do forro sobre a mobília: só há o telhado de zinco lá em cima, sem colisor
+  const p = (x) => Math.max(0, Math.min(n, Math.round((x + half) / CEL)));
+  for (const [x0, z0, x1, z1] of tetos) for (let j = p(z0); j < p(z1); j++) for (let i = p(x0); i < p(x1); i++) if (h[j * n + i] < 140) h[j * n + i] = 255;
   const t = new THREE.DataTexture(h, n, n, THREE.RedFormat);
   t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   return t;
@@ -194,9 +197,9 @@ function espelho(luzes, boxes, fundo) {
   return { cena, dispose() { meus.forEach((x) => x.dispose()); } };
 }
 
-// d: { boxes, half, luzes: { grupo, postes: [Vector3 x4] }, fundo: THREE.Color, low }
+// d: { boxes, tetos: [[x0,z0,x1,z1]], half, luzes: { grupo, postes: [Vector3 x4] }, fundo: THREE.Color, low }
 export function montaChuva(d) {
-  const altura = mapaDeAltura(d.boxes, d.half), pocas = noiseTexture(), mapa = { uAltura: { value: altura }, uAltK: { value: 1 / (d.half * 2) } };
+  const altura = mapaDeAltura(d.boxes, d.half, d.tetos), pocas = noiseTexture(), mapa = { uAltura: { value: altura }, uAltK: { value: 1 / (d.half * 2) } };
   const u = { ...mapa, uLuzCor: luzLocal.uLuzCor, uLuzK: { value: new THREE.Vector2(1 / (d.half * 2), 1) }, uPostes: { value: d.luzes.postes }, uCeuC: { value: new THREE.Color(0.1, 0.125, 0.17) },
     uDesl: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -QUEDA, 0) }, uPix: { value: 0.002 }, uTempo: { value: 0 } };
   const grupo = new THREE.Group(), a = gotas(d.low ? 1800 : 5200, u), b = respingos(d.low ? 160 : 460, u);

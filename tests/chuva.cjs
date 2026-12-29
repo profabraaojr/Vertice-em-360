@@ -6,7 +6,7 @@ const { abrir } = require('./lib.cjs');
   const ok = (nome, v, extra = '') => { if (!v) falhas++; console.log(`${v ? 'ok     ' : 'FALHA  '} ${nome} ${extra}`); };
   const s = await abrir({ viewport: { width: 480, height: 270 } });
   const r = await s.page.evaluate(async () => {
-    const a = T.app, R = a.renderer, gl = R.getContext(), cam = a.camera, o = { mapas: {}, teto: [] };
+    const THREE = await import('three'), a = T.app, R = a.renderer, gl = R.getContext(), cam = a.camera, o = { mapas: {}, teto: [] };
     const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
     const foto = (p, q) => { const g = T.g, u = g.update; g.update = () => {}; g.player.pos.set(0, -60, 0); a.viewmodel.scene.visible = false; cam.fov = 70; cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...q); cam.updateMatrixWorld(); a.last = performance.now(); a.frame(performance.now()); const x = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, x); g.update = u; return x; };
     const difere = (x, y, k = 12) => { let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > k) n++; return n / (W * H); };
@@ -14,9 +14,11 @@ const { abrir } = require('./lib.cjs');
     for (const seed of [0, 3, 11]) {
       T.start({ map: 'noite', mode: 'ffa', bots: 0, seed }); await a.map.ready;
       // o mapa de alturas concorda com o raio que sobe do chão
+      const pecas = []; a.map.root.updateMatrixWorld(true); a.map.root.traverse((q) => { if (q.isMesh && q.parent.name === 'cenario' && !q.isInstancedMesh) pecas.push(q); });
+      const rc = new THREE.Raycaster(), telhado = (x, z) => { rc.set(new THREE.Vector3(x + 0.3, 3, z + 0.2), new THREE.Vector3(0, 1, 0)); rc.far = 9; return rc.intersectObjects(pecas, false).length > 0; }; // o telhado que se vê, com ou sem colisor
       const m = a.map, C = m.chuva, im = C.altura.image; let n = 0, erra = 0, dentro = 0;
       for (let x = -m.half + 1; x < m.half; x += 2) for (let z = -m.half + 1; z < m.half; z += 2) {
-        const teto = !!T.g.world.raycast(x, 1.4, z, 0, 1, 0, 14), h = im.data[Math.floor((z + m.half) / 0.25) * im.width + Math.floor((x + m.half) / 0.25)] / 255 * 8;
+        const teto = !!T.g.world.raycast(x, 1.4, z, 0, 1, 0, 14) || telhado(x, z), h = im.data[Math.floor((z + m.half) / 0.25) * im.width + Math.floor((x + m.half) / 0.25)] / 255 * 8;
         if (T.g.world.overlapsAny(x - 0.1, 1.3, z - 0.1, x + 0.1, 1.5, z + 0.1)) continue;
         n++; if (teto) dentro++; if (teto !== h > 1.6) erra++;
       }
