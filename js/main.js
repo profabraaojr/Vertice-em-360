@@ -14,6 +14,7 @@ import { foliageTime, foliageWind, preloadScenery } from './cenario.js';
 import { World } from './physics.js';
 import { setRim } from './luz.js';
 import { Nav } from './nav.js';
+import { pisosDe } from './sons.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';
 import { Effects } from './effects.js';
@@ -75,6 +76,7 @@ class App {
     this.nv = false;
     this.world = new World(this.map.boxes, this.map.half);
     this.world.trees = this.map.trees;
+    this.linkSurface();
     this.nav = new Nav(this.map.walk);
     this.audio = new AudioEngine();
     this.input = new Input(canvas);
@@ -178,6 +180,13 @@ class App {
   }
 
   // ---------- mapas ----------
+  // Balas e granadas passam a usar a forma das peças desenhadas quando o cenário chega.
+  linkSurface() {
+    const { map, world } = this;
+    [world.chao, world.dentro] = pisosDe(map.def.theme);
+    map.ready.then(() => { if (map.fina) world.fina = map.fina; });
+  }
+
   // Troca o cenário: descarta o atual e monta o escolhido, com colisores e navegação novos.
   // Com semente, a planta é gerada (js/gerador.js); sem ela, vale o desenho fixo.
   loadMap(id, seed = 0) {
@@ -192,6 +201,7 @@ class App {
     this.map = buildMap(this.scene, this.renderer, id, low, seed);
     this.world = new World(this.map.boxes, this.map.half);
     this.world.trees = this.map.trees;
+    this.linkSurface();
     this.nav = new Nav(this.map.walk);
     this.game.map = this.map;
     this.game.world = this.world;

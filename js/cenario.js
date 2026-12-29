@@ -145,6 +145,7 @@ export async function loadScenery(theme, spec, HALF, low) {
     const mt = await mat(tex, color, kind);
     for (const g of quarters(built ? built[k] : geometry(arch, k, tile))) {
       const m = new THREE.Mesh(g, mt);
+      m.name = k;
       m.castShadow = k === 'fora' || k === 'dentro' || k === 'cobertura';
       m.receiveShadow = true;
       if (k === 'chao') m.renderOrder = 1; // depois das paredes: o que elas cobrem não é calculado
@@ -164,6 +165,7 @@ export async function loadScenery(theme, spec, HALF, low) {
     for (const part of parts) {
       if (!part.length) continue;
       const inst = new THREE.InstancedMesh(g, mt, part.length);
+      inst.name = name;
       part.forEach((o, i) => {
         inst.setMatrixAt(i, M.compose(V.set(o.x, o.y || 0, o.z), Q.setFromAxisAngle(UP, o.r || 0), SC.set(o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1)));
         if (o.c !== undefined) inst.setColorAt(i, C.setHex(o.c).multiplyScalar(1.7));

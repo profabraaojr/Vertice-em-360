@@ -16,6 +16,8 @@ export class World {
   constructor(boxes, half = 36) {
     this.boxes = boxes;
     this.trees = []; // {x, z, h} das árvores, onde dá para subir e se esconder
+    this.fina = null; // superfície exata das peças (js/malha.js), quando o cenário termina de carregar
+    this.chao = 'terra'; this.dentro = 'concreto'; // pisos do mapa, para o quique das granadas
     this.half = half; // meia largura da área de jogo, m
     this._near = [];
     this._o = [0, 0, 0];
@@ -24,7 +26,7 @@ export class World {
   }
 
   // Raio contra o cenário. Retorna this.hit (reutilizado) ou null.
-  raycast(ox, oy, oz, dx, dy, dz, maxT, solidOnly = false) {
+  raycast(ox, oy, oz, dx, dy, dz, maxT, solidOnly = false, semPecas = false) {
     const o = this._o, d = this._d;
     o[0] = ox; o[1] = oy; o[2] = oz;
     d[0] = dx; d[1] = dy; d[2] = dz;
@@ -39,6 +41,8 @@ export class World {
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
       if (solidOnly && SOFT[b.mat]) continue;
+      // vão entre a peça e a sua caixa: quem está nele (uma granada, uma explosão) enxerga para fora
+      if (b.fina && (semPecas || (ox > b.min[0] && ox < b.max[0] && oy > b.min[1] && oy < b.max[1] && oz > b.min[2] && oz < b.max[2]))) continue;
       const r = rayAABB(o, d, b, best);
       if (r && r.t < best) {
         best = r.t; bestBox = b; axis = r.axis; sign = r.sign; groundHit = false;
@@ -58,12 +62,24 @@ export class World {
 
   // Trajeto de um projétil: os objetos de madeira e plástico atravessados (em ordem) e onde ele para.
   shotPath(o, d, maxT) {
-    const hit = this.raycast(o.x, o.y, o.z, d.x, d.y, d.z, maxT, true);
+    const F = this.fina, hit = this.raycast(o.x, o.y, o.z, d.x, d.y, d.z, maxT, true, !!F);
     let end = hit ? hit.t : maxT;
-    const solid = hit ? { t: hit.t, nx: hit.nx, ny: hit.ny, nz: hit.nz, mat: hit.ground ? 'concrete' : (hit.box ? hit.box.mat : 'concrete') } : null;
+    let solid = hit ? { t: hit.t, nx: hit.nx, ny: hit.ny, nz: hit.nz, mat: hit.ground ? 'concrete' : (hit.box ? hit.box.mat : 'concrete') } : null;
     const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], soft = [];
+    if (F) { // peças desenhadas: a primeira batida em cada uma
+      let duro = -1;
+      const macios = new Map();
+      F.raio(o.x, o.y, o.z, d.x, d.y, d.z, end, (k, t) => {
+        if (!SOFT[F.mat(k)]) { duro = k; end = t; return t; }
+        const g = F.dono[k], m = macios.get(g);
+        if (!m || t < m.t) macios.set(g, { t, k });
+        return undefined;
+      });
+      if (duro >= 0) solid = F.normal(duro, d.x, d.y, d.z, { t: end, mat: F.mat(duro) });
+      for (const m of macios.values()) if (m.t < end) soft.push(F.normal(m.k, d.x, d.y, d.z, { t: m.t, mat: F.mat(m.k) }));
+    }
     for (const b of this.boxes) {
-      if (!SOFT[b.mat]) continue;
+      if (!SOFT[b.mat] || (F && b.fina)) continue;
       const r = rayAABB(oa, da, b, end);
       if (!r || r.t >= end) continue;
       const n = [0, 0, 0];
@@ -74,6 +90,60 @@ export class World {
     let stop = solid;
     if (soft.length > MAX_PIERCED) { stop = soft[MAX_PIERCED]; end = stop.t; soft.length = MAX_PIERCED; }
     return { soft, stop, end };
+  }
+
+  // Primeira superfície visível no caminho, dura ou macia (foguetes e laser).
+  surface(ox, oy, oz, dx, dy, dz, maxT) {
+    const F = this.fina, h = this.raycast(ox, oy, oz, dx, dy, dz, maxT, false, !!F);
+    if (!F) return h;
+    let k0 = -1, best = h ? h.t : maxT;
+    F.raio(ox, oy, oz, dx, dy, dz, best, (k, t) => { k0 = k; best = t; return t; });
+    if (k0 < 0) return h;
+    const r = F.normal(k0, dx, dy, dz, this.hit);
+    r.t = best; r.x = ox + dx * best; r.y = oy + dy * best; r.z = oz + dz * best; r.box = null; r.ground = false;
+    return r;
+  }
+
+  // Esfera de raio R que avança `dist` na direção d a partir de p: primeiro contato (t, normal e material) ou null.
+  // O avanço é o vão livre medido a cada passo, então quinas e superfícies curvas respondem com a normal certa.
+  sweep(p, dx, dy, dz, dist, R) {
+    const m = R + 0.01, F = this.fina, C = this._c || (this._c = [0, 0, 0]), S = this._s || (this._s = { t: 0, nx: 0, ny: 0, nz: 0, mat: '', ground: false });
+    const x0 = Math.min(p.x, p.x + dx * dist) - m, x1 = Math.max(p.x, p.x + dx * dist) + m, y0 = Math.min(p.y, p.y + dy * dist) - m, y1 = Math.max(p.y, p.y + dy * dist) + m;
+    const z0 = Math.min(p.z, p.z + dz * dist) - m, z1 = Math.max(p.z, p.z + dz * dist) + m;
+    const near = this._sn || (this._sn = []), tris = this._st || (this._st = []);
+    near.length = tris.length = 0;
+    for (let i = 0; i < this.boxes.length; i++) {
+      const b = this.boxes[i];
+      if (F && b.fina) continue;
+      if (x0 < b.max[0] && x1 > b.min[0] && y0 < b.max[1] && y1 > b.min[1] && z0 < b.max[2] && z1 > b.min[2]) near.push(b);
+    }
+    if (F) F.perto(x0, y0, z0, x1, y1, z1, tris);
+    if (!near.length && !tris.length && y0 > 0) return null;
+    let t = 0;
+    for (let it = 0; it < 40; it++) {
+      const x = p.x + dx * t, y = p.y + dy * t, z = p.z + dz * t;
+      let gap = Infinity; // vão livre até a superfície mais próxima de que a esfera se aproxima
+      const testa = (cx, cy, cz, mat, ground) => {
+        let nx = x - cx, ny = y - cy, nz = z - cz;
+        const l = Math.hypot(nx, ny, nz);
+        if (l < 1e-7) return;
+        nx /= l; ny /= l; nz /= l;
+        if (nx * dx + ny * dy + nz * dz >= -1e-6) return; // afasta-se dela
+        const g = l - R;
+        if (g < gap) { gap = g; S.nx = nx; S.ny = ny; S.nz = nz; S.mat = mat; S.ground = ground; }
+      };
+      testa(x, 0, z, 'chao', true);
+      for (const b of near) {
+        const cx = Math.max(b.min[0], Math.min(b.max[0], x)), cy = Math.max(b.min[1], Math.min(b.max[1], y)), cz = Math.max(b.min[2], Math.min(b.max[2], z));
+        testa(cx, cy, cz, b.mat, false);
+      }
+      for (const k of tris) { F.proximo(k, x, y, z, C); testa(C[0], C[1], C[2], F.mat(k), false); }
+      if (gap < 5e-4) { S.t = t; return S; }
+      t += Math.max(gap, 2e-4);
+      if (t >= dist) return null;
+    }
+    S.t = t;
+    return S;
   }
 
   // Para onde dá para subir a partir de e, olhando na direção (fx, fz): o topo de um objeto ou um galho.

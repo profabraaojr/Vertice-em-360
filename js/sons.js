@@ -50,6 +50,8 @@ export const PISOS = {
 const CHAO = { city: 'terra', night: 'terra', range: 'terra', jungle: 'grama', ruins: 'areia' };
 const DENTRO = { city: 'concreto', night: 'concreto', range: 'concreto', jungle: 'madeira', ruins: 'pedra' };
 
+export const pisosDe = (theme) => [CHAO[theme] || 'terra', DENTRO[theme] || 'concreto'];
+
 // Debaixo de teto? (as copas não contam: as árvores não têm caixa acima do tronco)
 export const coberto = (world, p) => !!world.raycast(p.x, p.y + 0.4, p.z, 0, 1, 0, 14);
 

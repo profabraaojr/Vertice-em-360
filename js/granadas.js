@@ -7,7 +7,7 @@ import { WEAPONS, NADE_IDS } from './config.js';
 import { Smoke, probe } from './fumaca.js';
 import { clamp, rand, gauss } from './utils.js';
 
-const H = 1 / 60, G = 9.8, R = 0.045; // passo (s), gravidade (m/s²) e raio (m)
+const H = 1 / 60, G = 9.8, R = 0.04; // passo (s), gravidade (m/s²) e raio (m)
 const THROW = 15.5; // m/s, braço de quem lança
 const ALIVE = 15, CLOUD = 3.7; // duração (s) e raio (m) da cortina de fumaça
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -73,32 +73,59 @@ export function buildGrenade(id, live = false) {
 }
 
 // ---------------------------------------------------------------- voo
-// Um passo de H segundos. Devolve 1 ao quicar, 2 ao parar e 0 em voo livre.
+// Cada superfície: [quanto devolve, atrito, freio ao rolar em m/s²]
+const QUIQUE = {
+  terra: [0.3, 0.62, 7], areia: [0.1, 0.85, 14], grama: [0.2, 0.72, 10], concreto: [0.42, 0.5, 5.5], pedra: [0.45, 0.48, 5.2],
+  madeira: [0.36, 0.45, 5.5], metal: [0.5, 0.34, 4.8], plastico: [0.46, 0.4, 5.2],
+};
+const MAT = { wood: 'madeira', metal: 'metal', plastic: 'plastico', concrete: 'concreto' };
+const _w = V(), _n = V(), _u = V(), _q = new THREE.Quaternion();
+
+// Um passo de H segundos. Devolve 1 ao quicar, 2 ao parar e 0 em voo livre ou rolando.
+// No contato valem o choque de uma esfera rígida e o atrito de Coulomb: parte da velocidade vira giro.
+// s: p, v, w (giro, rad/s), n (última normal), mat, vn (força da batida), solo (rolando)
 export function flyStep(world, s) {
-  const { p, v } = s;
   if (s.rest) return 2;
+  const { p, v } = s;
+  if (!s.w) { s.w = V(); s.n = V(0, 1, 0); }
   v.y -= G * H;
-  const sp = v.length(), dx = v.x / sp, dy = v.y / sp, dz = v.z / sp;
-  const h = world.raycast(p.x, p.y, p.z, dx, dy, dz, sp * H + R);
-  if (!h) { p.addScaledVector(v, H); return 0; }
-  const x0 = p.x, y0 = p.y, z0 = p.z, nx = h.nx, ny = h.ny, nz = h.nz, mat = h.ground ? 'concrete' : (h.box && h.box.mat) || 'concrete';
-  p.set(h.x + nx * R, h.y + ny * R, h.z + nz * R);
-  s.mat = mat;
-  const vn = v.x * nx + v.y * ny + v.z * nz, floor = ny > 0.5;
-  if (world.overlapsAny(p.x - 0.03, p.y - 0.03, p.z - 0.03, p.x + 0.03, p.y + 0.03, p.z + 0.03)) { // quina: volta por onde veio
-    p.set(x0, y0, z0); v.multiplyScalar(-0.3); return 1;
+  let left = H, out = 0;
+  s.solo = false;
+  for (let k = 0; k < 5 && left > 1e-5; k++) {
+    const sp = v.length();
+    if (sp < 1e-6) break;
+    const h = world.sweep(p, v.x / sp, v.y / sp, v.z / sp, sp * left, R);
+    if (!h) { p.addScaledVector(v, left); break; }
+    p.addScaledVector(v, h.t / sp);
+    left -= h.t / sp;
+    const n = _n.set(h.nx, h.ny, h.nz);
+    s.n.copy(n);
+    s.mat = h.mat === 'chao' ? 'concrete' : h.mat;
+    const piso = h.ground ? (world.raycast(p.x, p.y + 0.3, p.z, 0, 1, 0, 14) ? world.dentro : world.chao) : MAT[h.mat] || 'concreto';
+    const [e0, mu, freio] = QUIQUE[piso] || QUIQUE.concreto;
+    const vn = v.dot(n), slow = -vn < 0.55 && n.y > 0.6;
+    const e = slow ? 0 : e0 * (1 - 0.25 * clamp((-vn - 3) / 12, 0, 1)); // batida forte amassa mais e devolve menos
+    // atrito no ponto de contato: velocidade da superfície da esfera sobre o obstáculo
+    v.addScaledVector(n, -vn);
+    _u.copy(n).multiplyScalar(-R); _w.crossVectors(s.w, _u).add(v);
+    const u = _w.length();
+    if (u > 1e-6) {
+      const j = Math.min(mu * (1 + e) * -vn, (2 / 7) * u); // agarra ou desliza
+      _w.multiplyScalar(-j / u);
+      v.add(_w);
+      s.w.add(_u.cross(_w).multiplyScalar(5 / (2 * R * R)));
+    }
+    v.addScaledVector(n, -vn * e);
+    p.addScaledVector(n, 2e-4);
+    if (slow) { // sem força para quicar: rola e perde velocidade conforme o piso
+      s.solo = true;
+      const q = v.length(), f = Math.max(0, q - freio * H);
+      if (f < 0.06 && n.y > 0.9) { v.set(0, 0, 0); s.w.set(0, 0, 0); s.rest = true; return 2; }
+      const k = q > 1e-6 ? f / q : 0;
+      v.multiplyScalar(k); s.w.multiplyScalar(k);
+    } else { out = 1; s.vn = -vn; }
   }
-  v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn;
-  if (floor && vn > -0.9) { // sem força para quicar: rola e para
-    v.multiplyScalar(Math.exp(-3.2 * H)); v.y = 0;
-    if (Math.hypot(v.x, v.z) < 0.12) { v.set(0, 0, 0); s.rest = true; return 2; }
-    return 0;
-  }
-  const e = mat === 'metal' ? 0.5 : mat === 'wood' ? 0.36 : 0.42;
-  v.multiplyScalar(floor ? 0.58 : 0.8);
-  v.x -= nx * vn * e; v.y -= ny * vn * e; v.z -= nz * vn * e;
-  s.vn = -vn;
-  return 1;
+  return out;
 }
 
 export class Grenades {
@@ -146,13 +173,13 @@ export class Grenades {
     return true;
   }
 
-  launch(shooter, id, o, v, visual = false, rid = 0) {
+  launch(shooter, id, o, v, visual = false, rid = 0, w = null) {
     const g = this.game, def = WEAPONS[id], mesh = buildGrenade(id, true);
     mesh.position.copy(o); g.scene.add(mesh);
-    const n = { id: rid || this.seq++, kind: id, def, shooter, p: o.clone(), v: v.clone(), fuse: def.fuse, age: 0, mesh, visual, spin: V(rand(-9, 9), rand(-4, 4), rand(-9, 9)), rest: false };
+    const n = { id: rid || this.seq++, kind: id, def, shooter, p: o.clone(), v: v.clone(), fuse: def.fuse, age: 0, mesh, visual, w: w || V(rand(-9, 9), rand(-4, 4), rand(-9, 9)), n: V(0, 1, 0), rest: false };
     this.list.push(n);
     if (!visual) {
-      g.fxPush({ k: 'gr', id: -1, rid: n.id, g: id, p: [n.p.x, n.p.y, n.p.z], v: [n.v.x, n.v.y, n.v.z] });
+      g.fxPush({ k: 'gr', id: -1, rid: n.id, g: id, p: [n.p.x, n.p.y, n.p.z], v: [n.v.x, n.v.y, n.v.z], w: [n.w.x, n.w.y, n.w.z] }); // o giro também decide o quique
       if (shooter && shooter.model && shooter.model.swing) shooter.model.swing();
     }
     if (id === 'pinha' && !mesh.userData.alert) { mesh.userData.alert = this.alertSprite(); g.scene.add(mesh.userData.alert); }
@@ -189,7 +216,8 @@ export class Grenades {
     for (const n of [...this.list]) {
       n.fuse -= dt; n.age += dt;
       n.mesh.position.copy(n.p);
-      if (!n.rest) { const k = Math.min(1, n.v.length() / 4); n.mesh.rotation.x += n.spin.x * k * dt; n.mesh.rotation.y += n.spin.y * k * dt; n.mesh.rotation.z += n.spin.z * k * dt; }
+      const giro = n.w.length();
+      if (giro > 0.01) n.mesh.quaternion.premultiply(_q.setFromAxisAngle(_d.copy(n.w).divideScalar(giro), giro * dt)); // rola e gira com o próprio voo
       const al = n.mesh.userData.alert, pl = g.player;
       if (al) {
         al.visible = !!pl && pl.alive && n.p.distanceTo(pl.pos) < n.def.rocket.radius + 1.5;
@@ -323,23 +351,23 @@ export class Grenades {
       this.mark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 32), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false }));
       this.game.scene.add(this.arc, this.mark);
     }
-    const { o, v } = this.aim(p), s = this.sim || (this.sim = { p: V(), v: V() }), a = this.arc.geometry.attributes.position;
-    s.p.copy(o); s.v.copy(v); s.rest = false;
+    const { o, v } = this.aim(p), s = this.sim || (this.sim = { p: V(), v: V(), w: V(), n: V(0, 1, 0) }), a = this.arc.geometry.attributes.position;
+    s.p.copy(o); s.v.copy(v); s.w.set(0, 0, 0); s.rest = false;
     let n = 0, hit = 0;
     for (let i = 0; i < 158 && !hit; i++) { hit = flyStep(this.game.world, s); if (i > 5 && i % 2 === 0) a.setXYZ(n++, s.p.x, s.p.y, s.p.z); }
     this.arc.geometry.setDrawRange(0, n); a.needsUpdate = true;
     this.arc.visible = true; this.mark.visible = !!hit;
     if (hit) {
-      const h = this.game.world.hit; // última superfície tocada
-      this.mark.position.set(s.p.x - h.nx * (R - 0.012), s.p.y - h.ny * (R - 0.012), s.p.z - h.nz * (R - 0.012));
-      this.mark.quaternion.setFromUnitVectors(_d.set(0, 0, 1), _v.set(h.nx, h.ny, h.nz));
+      const h = s.n; // última superfície tocada
+      this.mark.position.set(s.p.x - h.x * (R - 0.012), s.p.y - h.y * (R - 0.012), s.p.z - h.z * (R - 0.012));
+      this.mark.quaternion.setFromUnitVectors(_d.set(0, 0, 1), h);
     }
   }
 
   // ---------- convidado ----------
   remote(f) {
     if (!WEAPONS[f.g] || !NADE_IDS.includes(f.g)) return;
-    this.launch(null, f.g, V(...f.p), V(...f.v), true, f.rid);
+    this.launch(null, f.g, V(...f.p), V(...f.v), true, f.rid, f.w ? V(...f.w) : V());
   }
   remoteSmoke(f) { this.gone(f.rid); this.release(V(...f.p)); }
   gone(rid) { const n = this.list.find((x) => x.id === rid); if (n) this.drop(n); }

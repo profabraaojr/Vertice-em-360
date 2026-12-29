@@ -27,7 +27,8 @@ const conferir = (n, ok, d = '') => { if (!ok) falhas++; console.log(ok ? 'ok   
       const x = Math.random() * 56 - 28, z = Math.random() * 56 - 28; if (T.g.world.overlapsAny(x - 0.2, 1, z - 0.2, x + 0.2, 2, z + 0.2)) continue;
       const g = { p: new V(x, 1.5, z), v: new V(Math.random() * 30 - 15, Math.random() * 14 - 4, Math.random() * 30 - 15), rest: false }; n++;
       for (let k = 0; k < 600 && !g.rest; k++) flyStep(T.g.world, g);
-      if (T.g.world.overlapsAny(g.p.x - 0.01, g.p.y - 0.01, g.p.z - 0.01, g.p.x + 0.01, g.p.y + 0.01, g.p.z + 0.01) || g.p.y < 0) dentro++;
+      const c = ['x', 'y', 'z'], solida = T.g.world.boxes.some((b) => !b.fina && c.every((e, i) => g.p[e] > b.min[i] && g.p[e] < b.max[i])); // peças com forma própria: tests/fisica.cjs
+      if (solida || g.p.y < 0) dentro++;
     }
     o.dentro = [dentro, n];
 
@@ -84,7 +85,7 @@ const conferir = (n, ok, d = '') => { if (!ok) falhas++; console.log(ok ? 'ok   
       const voo = g.fxQueue.find((f) => f.k === 'gr'); g.fxQueue = [];
       T.run(4); o.explodiu = env.some((f) => f.k === 'ex' && f.rid === `g${voo.rid}`); const ex = env.find((f) => f.k === 'ex');
       g.combatants.pop(); g.net = net; g.coop = coop; g.grenades.clear();
-      g.clientFx(JSON.parse(JSON.stringify(voo))); let fim = null; T.run(3.1, () => { if (g.grenades.list[0]) fim = g.grenades.list[0].p.clone(); });
+      g.clientFx(JSON.parse(JSON.stringify(voo))); let fim = null; T.run(3.3, () => { const n = g.grenades.list[0]; if (n && n.fuse > 0) fim = n.p.clone(); });
       o.convidado = { desvio: Math.hypot(fim.x - ex.p[0], fim.z - ex.p[2]), antes: g.grenades.list.length }; g.clientFx(ex); o.convidado.depois = g.grenades.list.length;
       g.clientFx({ k: 'fu', id: -1, rid: 5, p: [k.x, 0.05, k.z - 5] }); o.convidado.fumaca = g.grenades.clouds.length; }
     a.quitToMenu(); o.limpo = [T.g.grenades.list.length, T.g.grenades.clouds.length];

@@ -88,7 +88,7 @@ export class Ordnance {
       const step = sp * dt;
       _a.copy(r.vel).divideScalar(sp || 1);
       let hitT = step + 1e-3, hitP = null, hitN = null;
-      const wall = g.world.raycast(r.pos.x, r.pos.y, r.pos.z, _a.x, _a.y, _a.z, step);
+      const wall = g.world.surface(r.pos.x, r.pos.y, r.pos.z, _a.x, _a.y, _a.z, step);
       if (wall) { hitT = wall.t; hitP = _b.set(wall.x, wall.y, wall.z); hitN = _c.set(wall.nx, wall.ny, wall.nz); }
       // combatentes: esfera no tronco (e na cabeça) ao longo do trecho percorrido
       for (const c of g.combatants) {

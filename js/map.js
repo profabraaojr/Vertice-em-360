@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { mulberry32 } from './utils.js';
+import { Malha } from './malha.js';
 import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { roofRise } from './arquitetura.js';
@@ -931,6 +932,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     root.remove(prov);
     prov.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     root.add(g);
+    if (def.theme !== 'range') out.fina = new Malha(g, boxes, HALF); // o estande tem balística própria
     out.scenery = true;
   }).catch((e) => { console.warn('Cenário: usando volumes simples.', e.message); });
   return out;

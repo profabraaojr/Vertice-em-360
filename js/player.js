@@ -1,4 +1,5 @@
 // Jogador: movimento em primeira pessoa, postura, câmera, recuo e uso das armas.
+import * as THREE from 'three';
 import { Combatant, STAND_H, CROUCH_H } from './combatant.js';
 import { settings } from './settings.js';
 import { ViewMotion } from './camera.js';
@@ -9,6 +10,7 @@ const WALK = 4.7;
 const SPRINT = 6.6;
 const CROUCH = 2.1;
 const JUMP_V = 6.3;
+const CLICK = 0.15; // s
 
 export class Player extends Combatant {
   constructor(opts) {
@@ -18,6 +20,8 @@ export class Player extends Combatant {
     this.sprinting = false;
     this.sprintBlend = 0;
     this.stepDist = 0;
+    this.lens = new THREE.Vector3(); // deslocamento da câmera em relação ao olho
+    this.clickT = 0;
     this.lastSlot = 'secondary';
     this.recoilPitch = 0;
     this.recoilYaw = 0;
@@ -33,6 +37,7 @@ export class Player extends Combatant {
 
   resetView() {
     this.nadeAim = null; this.nadeT = 0;
+    this.lens.set(0, 0, 0); this.clickT = 0;
     this.climb = null;
     this.perch = null;
     this.recoilPitch = 0;
@@ -48,6 +53,7 @@ export class Player extends Combatant {
     if (slot === this.slot || !this.weapons[slot]) return;
     const w = this.weapon;
     if (w) w.cancelReload();
+    this.clickT = 0;
     if (game) game.audio.stopReload();
     this.lastSlot = this.slot;
     this.slot = slot;
@@ -252,14 +258,18 @@ export class Player extends Combatant {
     }
 
     // ---- disparo ----
-    const trigger = input.mouse.left || input.mouse.leftPressed; // cliques curtos entre quadros também contam
+    let trigger = input.mouse.left || input.mouse.leftPressed; // cliques curtos entre quadros também contam
+    // clique dado um instante antes de a arma ficar pronta: fica guardado e sai assim que ela puder atirar
+    if (this.clickT > 0) this.clickT -= dt;
+    if (input.mouse.leftPressed && !def.auto && w.cooldown > 0 && w.cooldown < CLICK) this.clickT = CLICK;
+    if (this.clickT > 0 && w.cooldown <= 0 && w.mag > 0) { trigger = true; w.triggerReleased = true; this.clickT = 0; }
     if (def.spin) {
       const was = w.overheated;
       w.updateSpin(dt, (trigger || input.mouse.right) && canShoot && !this.sprinting && !w.reloading && this.switchT <= 0);
       if (w.overheated && !was) game.audio.overheat();
       game.audio.spin(w.spinT, w.overheated);
     }
-    if (!input.mouse.left && !input.mouse.leftPressed) w.triggerReleased = true;
+    if (!trigger) w.triggerReleased = true;
     if (trigger && canShoot && !this.sprinting && this.switchT <= 0) {
       if (!w.reloading) {
         if (w.mag <= 0) {
@@ -305,10 +315,17 @@ export class Player extends Combatant {
   // Contagem de passos em ciclos: inteiro = pé no chão. O som, o corpo e a arma usam a mesma.
   get stepPhase() { return this.steps + this.stepDist; }
 
+  // De onde sai o tiro: do centro da tela, incluído o balanço da câmera naquele instante.
+  shotPos(out) {
+    return this.eyePos(out).add(this.lens);
+  }
+
   applyCamera(camera, dt, scope = 0) {
     camera.rotation.order = 'YXZ';
     camera.position.set(this.pos.x, this.pos.y + this.eyeHeight() - this.landKick, this.pos.z);
     camera.rotation.set(clamp(this.pitch + this.recoilPitch * DEG, -1.55, 1.55), this.yaw + this.recoilYaw * DEG, 0);
+    const { x, y, z } = camera.position;
     this.view.apply(camera, dt, { speed: this.speed, ground: this.onGround, sprint: this.sprintBlend, ads: this.ads, scope, phase: this.stepPhase, shake: this.shake, land: this.landKick });
+    this.lens.set(camera.position.x - x, camera.position.y - y - this.landKick, camera.position.z - z);
   }
 }

@@ -581,11 +581,13 @@ export class Game {
     const w = p.weapon;
     const def = w.def;
     if (def.rocket) { this.rocketFire(p); return; }
-    const spread = w.spread(p.speed, !p.onGround, p.crouchT > 0.5, p.ads > 0.6, p.zoomLevel > 0 && this.scopeT > 0.85);
+    // parado, mirando e com a arma assentada, o primeiro tiro sai exatamente no centro da mira
+    const steady = p.onGround && p.speed < 0.4 && w.spreadAdd < 0.002 && (def.zoom ? p.zoomLevel > 0 && this.scopeT > 0.85 : p.ads > 0.9);
+    const spread = steady && !this.training ? 0 : w.spread(p.speed, !p.onGround, p.crouchT > 0.5, p.ads > 0.6, p.zoomLevel > 0 && this.scopeT > 0.85);
     w.fire();
     p.shots++;
     p.spawnProtect = 0;
-    p.eyePos(_o);
+    p.shotPos(_o);
     forward(p.yaw + p.recoilYaw * DEG, p.pitch + p.recoilPitch * DEG, _base);
     // posição aproximada do cano no mundo (origem dos traçantes)
     _r.crossVectors(_base, UP).normalize();
@@ -646,7 +648,7 @@ export class Game {
     w.fire();
     p.shots++;
     p.spawnProtect = 0;
-    p.eyePos(_o);
+    p.shotPos(_o);
     forward(p.yaw + p.recoilYaw * DEG, p.pitch + p.recoilPitch * DEG, _base);
     this.spreadDir(_base, spread, _d);
     _r.crossVectors(_d, UP).normalize();
@@ -672,7 +674,7 @@ export class Game {
     w.cooldown = Math.max(w.cooldown, 0.35);
     p.shots++;
     p.spawnProtect = 0;
-    p.eyePos(_o);
+    p.shotPos(_o);
     forward(p.yaw + p.recoilYaw * DEG, p.pitch + p.recoilPitch * DEG + 0.035, _base);
     this.spreadDir(_base, def.spread, _d);
     _r.crossVectors(_d, UP).normalize();
@@ -697,9 +699,9 @@ export class Game {
   updateLaser(p, def) {
     if (!def.laser || !p.alive || p.sprintBlend > 0.4 || p.weapon.reloading) { if (this.laserDot) this.laserDot.hide(); return; }
     this.laserDot = this.laserDot || new LaserDot(this.scene);
-    p.eyePos(_o);
+    p.shotPos(_o);
     forward(p.yaw + p.recoilYaw * DEG, p.pitch + p.recoilPitch * DEG, _base);
-    const hit = this.world.raycast(_o.x, _o.y, _o.z, _base.x, _base.y, _base.z, 120);
+    const hit = this.world.surface(_o.x, _o.y, _o.z, _base.x, _base.y, _base.z, 120);
     let t = hit ? hit.t : 120;
     for (const c of this.combatants) {
       if (c === p || !c.alive) continue;
