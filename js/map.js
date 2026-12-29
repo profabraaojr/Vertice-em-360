@@ -9,6 +9,7 @@ import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
 import { buildSky } from './ceu.js';
 import { softness } from './luz.js';
+import { montaLuzes, mapaDeLuz } from './luzes.js';
 
 export const CELL = 2;
 // Lado do mapa carregado, em células. Os mapas de combate têm 52 (104 m); o Centro de Treinamento, 36.
@@ -557,7 +558,6 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   const spec = { crates: [], stacks: [], blocks: [], barrels: null, trees: null, bushes: null, columns: null, tufts: [], plan };
 
   const metal = std({ map: TX.metalPlate(18), roughness: 0.55, metalness: 0.6 });
-  const lampMat = std({ color: 0xfff3d6, emissive: T.lampGlow, emissiveIntensity: 2.2 });
   const geo = { outer: new GeoBuilder(), inner: new GeoBuilder(), floor: new GeoBuilder(), crate: new GeoBuilder(), crate2: new GeoBuilder(), roof: new GeoBuilder(), metal: new GeoBuilder() };
   const blockGeo = T.blocks.map(() => new GeoBuilder());
   const wallUV = { su: 1 / 4, sv: 1 / WALL_H, st: 1 / 4 };
@@ -608,7 +608,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     geo.floor.plane(x0, z0, x1, z1, 0.005, 1 / 4);
     geo.roof.box(x0, WALL_H, z0, x1, WALL_H + 0.35, z1, { su: 0.5, sv: 0.5 });
     addCollider(x0, WALL_H, z0, x1, WALL_H + 0.35, z1, 'concrete');
-    if (r.w * r.h >= 6) lampSpots.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, area: r.w * r.h });
+    if (r.w * r.h >= 6) lampSpots.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, area: r.w * r.h, gira: r.h > r.w });
   }
 
   // obstáculos por célula
@@ -717,6 +717,8 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   ground.receiveShadow = true;
   prov.add(ground);
 
+  const brilho = { T, teto: WALL_H, salas: [], portas: [], postes: [], letreiros: [], bases: [] }; // o que emite luz (js/luzes.js)
+
   // marcações das bases no chão
   const decalMat = (tex) => std({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
   const hazardTex = T.stripes ? TX.hazardStripes() : null;
@@ -734,6 +736,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     const m = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), decalMat(floorLetter(letter, color)));
     m.rotation.x = -Math.PI / 2;
     m.position.set(sx, 0.02, sz);
+    brilho.bases.push({ letra: letter, cor: color, x: sx, z: sz });
     m.receiveShadow = true;
     root.add(m);
     if (!hazardTex) continue;
@@ -751,20 +754,17 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
     }
   }
 
-  // luminárias, lanternas ou tochas nas áreas cobertas
-  const lampGeo = T.decor === 'city' || T.decor === 'night' ? new THREE.BoxGeometry(1.6, 0.08, 0.35) : new THREE.BoxGeometry(0.28, 0.36, 0.28);
+  // luminárias, lanternas ou tochas nas áreas cobertas; as maiores salas têm lâmpada do motor (js/luzes.js desenha as peças)
   const interiorLights = [];
   lampSpots.sort((a, b) => b.area - a.area);
   lampSpots.forEach((sp, i) => {
-    const lm = new THREE.Mesh(lampGeo, lampMat);
-    lm.position.set(sp.x, WALL_H - (T.decor === 'city' || T.decor === 'night' ? 0.06 : 0.9), sp.z);
-    root.add(lm);
-    if (i < T.lamp[2]) {
-      const pl = new THREE.PointLight(T.lamp[0], T.lamp[1], 16, 1.6);
-      pl.position.set(sp.x, WALL_H - 1.0, sp.z);
-      root.add(pl);
-      interiorLights.push(pl);
-    }
+    const luz = i < T.lamp[2];
+    brilho.salas.push({ x: sp.x, z: sp.z, gira: sp.gira, luz });
+    if (!luz) return;
+    const pl = new THREE.PointLight(T.lamp[0], T.lamp[1], 16, 1.6);
+    pl.position.set(sp.x, WALL_H - 1.0, sp.z);
+    root.add(pl);
+    interiorLights.push(pl);
   });
 
   // ---------- entorno ----------
@@ -775,7 +775,17 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
       { text: 'ESCRITÓRIO', sub: 'BLOCO NORTE', x: 13, z: -18 + 0.03, ry: 0 },
       { text: 'ESCRITÓRIO', sub: 'BLOCO SUL', x: -13, z: 18 - 0.03, ry: Math.PI },
     ];
-    for (const s of signs) {
+    // à noite o painel ocupa só o trecho livre da parede: encolhe e se centra se houver um canto ou uma porta ao lado
+    brilho.letreiros = signs.map((s) => {
+      const nx = Math.sin(s.ry), nz = Math.cos(s.ry), em = (x, z) => charAt(Math.floor((x + HALF) / CELL), Math.floor((z + HALF) / CELL));
+      const cabe = (t) => em(s.x + nz * t + nx * 0.3, s.z - nx * t + nz * 0.3) !== '#' && '#w'.includes(em(s.x + nz * t - nx * 0.3, s.z - nx * t - nz * 0.3));
+      let a = 0, b = 0;
+      while (a > -2.1 && cabe(a - 0.1)) a -= 0.1;
+      while (b < 2.1 && cabe(b + 0.1)) b += 0.1;
+      const k = Math.min(1, (b - a - 0.15) / 4), m = b - a > 4.1 ? 0 : (a + b) / 2;
+      return { ...s, x: s.x + nz * m, z: s.z - nx * m, k };
+    });
+    for (const s of T.night ? [] : signs) { // à noite eles são de néon
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.25), std({ map: signTexture(s.text, s.sub), transparent: true, roughness: 0.9, depthWrite: false }));
       m.position.set(s.x, 3.3, s.z);
       m.rotation.y = s.ry;
@@ -804,9 +814,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
         const pole = new THREE.Mesh(poleGeo, metal);
         pole.position.set(px, 2.2, pz);
         root.add(pole);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.3), lampMat);
-        bulb.position.set(px, 4.45, pz);
-        root.add(bulb);
+        brilho.postes.push([px, pz]);
         const pl = new THREE.PointLight(0xffd29a, 30, 20, 1.5);
         pl.position.set(px, 4.2, pz);
         root.add(pl);
@@ -814,6 +822,25 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
       }
     }
   }
+
+  // portas: a face que dá para dentro e a que dá para fora
+  const coberto = (x, y) => interiorRects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  for (const r of greedyRects((x, y) => charAt(x, y) === 'd')) {
+    const cx = X0(r.x) + r.w * CELL / 2, cz = Z0(r.y) + r.h * CELL / 2, livre = (x, y) => !'#w'.includes(charAt(x, y));
+    const emZ = livre(r.x, r.y - 1) && livre(r.x, r.y + r.h);
+    const lados = emZ ? [[r.x, r.y - 1, 0, -1, cx, Z0(r.y)], [r.x, r.y + r.h, 0, 1, cx, Z0(r.y + r.h)]] : [[r.x - 1, r.y, -1, 0, X0(r.x), cz], [r.x + r.w, r.y, 1, 0, X0(r.x + r.w), cz]];
+    const dentro = lados.map(([x, y]) => coberto(x, y));
+    if (dentro[0] === dentro[1]) continue; // passagem entre salas
+    lados.forEach(([, , nx, nz, x, z], i) => brilho.portas.push({ x, z, nx, nz, fora: !dentro[i] }));
+  }
+  // a placa de cada base vai no poste mais próximo dela
+  for (const b of brilho.bases) {
+    const p = brilho.postes.slice().sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.z) - Math.hypot(q[0] - b.x, q[1] - b.z))[0];
+    if (p) [b.x, b.z] = p;
+  }
+  const luzes = montaLuzes(brilho);
+  root.add(luzes.grupo);
+  const mapaLuz = low ? null : mapaDeLuz(luzes.fontes, HALF, (x, z) => { const ch = charAt(Math.floor((x + HALF) / CELL), Math.floor((z + HALF) / CELL)); return ch === '#' ? 0 : ch === 'w' ? 0.45 : 1; });
 
   if (def.training) buildRangeLane(root, addCollider, T, std);
 
@@ -900,6 +927,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   const dispose = () => {
     out.dead = true;
     scene.remove(root);
+    if (mapaLuz) mapaLuz.dispose();
     const seen = new Set();
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -916,7 +944,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
 
   const out = {
     id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
-    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false,
+    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false, luzes, mapaLuz,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });

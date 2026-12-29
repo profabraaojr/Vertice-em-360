@@ -25,6 +25,7 @@ import { Game } from './game.js';
 import { Menu } from './menu.js';
 import { Net } from './net.js';
 import { initGunEnvironment } from './guns.js';
+import { acende } from './luzes.js';
 import { setGrade, applyGrade } from './cor.js';
 import { WeaponPreview } from './preview.js';
 import { showAgeNotice } from './idade.js';
@@ -611,7 +612,10 @@ class App {
     const gain = sight === 'termica' ? (this.map.night ? 2.4 / olhos : 0.42) : sight === 'noturna' ? (this.map.night ? 6 / olhos : 0.9) : cine ? Math.max(1, cine.gain / olhos) : this.nv ? 6 / olhos : 1;
     r.toneMappingExposure = this.map.exposure * gain;
     setGrade(this.nv || sight ? '' : this.map.def.theme);
+    if (this.map.luzes) this.map.luzes.tick(foliageTime.value, this.map.interiorLights);
+    acende(true);
     r.render(this.scene, this.camera);
+    acende(false);
     if (sight === 'termica') renderHeat(r, this.scene, this.camera, this.game);
     const inGame = (this.state === 'playing' || this.state === 'paused') && this.game.active && this.game.player && this.game.player.alive && !this.game.bulletCam.active && !this.game.cine;
     if (inGame) {

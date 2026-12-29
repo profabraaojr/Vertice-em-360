@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rim } from './luz.js';
 import { skyForReflection } from './ceu.js';
+import { recebeLuz } from './luzes.js';
 
 // ---------- reflexo do ambiente ----------
 const cache = new Map();   // um por tema de mapa
@@ -65,6 +66,7 @@ export function surface(m, kind) {
       // só o reflexo vem do céu: a luz difusa do mapa continua a mesma
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
         + '\n#if defined( USE_COLOR ) && defined( USE_ENVMAP )\nradiance *= mix(1.0, smoothstep(0.35, 1.0, vColor.g), uTipo.z);\n#endif');
+    recebeLuz(s);
   };
   m.customProgramCacheKey = () => 'superficie';
   return m;
@@ -79,6 +81,7 @@ export function fabric(m, corpo = false) {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${DIM('0.12')}`);
     if (!corpo) return;
     s.uniforms.uContorno = rim.uContorno;
+    recebeLuz(s);
     s.fragmentShader = `uniform vec3 uContorno;\n${s.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float f = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += uContorno * (0.25 + f * f) * (0.35 + diffuseColor.rgb); }`);
   };

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
 import { buildArchitecture } from './arquitetura.js';
 import { surface, worldEnvironment } from './materiais.js';
+import { janelasAcesas, JANELAS } from './luzes.js';
 
 const BIN = {
   pecas: 'assets/mapas/pecas.bin', cidade: 'assets/mapas/cidade.bin', selva: 'assets/mapas/selva.bin',
@@ -265,18 +266,18 @@ export async function loadScenery(theme, spec, HALF, low) {
   still(plane);
   if (theme === 'city' || theme === 'night') {
     // prédios: uma única malha, com fachada texturizada
-    const pos = [], nor = [], uv = [], idx = [];
+    const pos = [], nor = [], uv = [], uv1 = [], idx = [], rj = mulberry32(577); // uv1: que janelas estão acesas
     const ft = await getTex('fachada', 0);
     for (let i = 0; i < 64; i++) {
       const [x, z] = around(HALF + 16, 95);
       const w = 9 + rng() * 14, d = 9 + rng() * 14, h = 7 + Math.floor(rng() * 8) * 3.5, u0 = Math.floor(rng() * 6) / 6;
       for (const [nx, nz, L2, ax, az, bx, bz] of [[1, 0, d, 1, 1, 1, -1], [-1, 0, d, -1, -1, -1, 1], [0, 1, w, -1, 1, 1, 1], [0, -1, w, 1, -1, -1, -1]]) {
-        const k = pos.length / 3, U = Math.max(1, Math.round(L2 / 3)) / 6;
-        for (const [px, pz, y, uu] of [[ax, az, 0, 0], [bx, bz, 0, U], [bx, bz, h, U], [ax, az, h, 0]]) { pos.push(x + px * w / 2, y, z + pz * d / 2); nor.push(nx, 0, nz); uv.push(u0 + uu, y / 14); }
+        const k = pos.length / 3, U = Math.max(1, Math.round(L2 / 3)) / 6, c0 = Math.floor(rj() * JANELAS[0]), l0 = Math.floor(rj() * JANELAS[1]);
+        for (const [px, pz, y, uu] of [[ax, az, 0, 0], [bx, bz, 0, U], [bx, bz, h, U], [ax, az, h, 0]]) { pos.push(x + px * w / 2, y, z + pz * d / 2); nor.push(nx, 0, nz); uv.push(u0 + uu, y / 14); uv1.push((c0 + uu * 6) / JANELAS[0], (l0 + y / 3.5) / JANELAS[1]); }
         idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       }
       const k = pos.length / 3;
-      for (const [px, pz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { pos.push(x + px * w / 2, h, z + pz * d / 2); nor.push(0, 1, 0); uv.push(0.002, 0.002); }
+      for (const [px, pz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { pos.push(x + px * w / 2, h, z + pz * d / 2); nor.push(0, 1, 0); uv.push(0.002, 0.002); uv1.push(0, 0); }
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
     const g = new THREE.BufferGeometry();
@@ -284,7 +285,9 @@ export async function loadScenery(theme, spec, HALF, low) {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    still(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: ft, color: theme === 'night' ? 0x9aa4b8 : 0xffffff, roughness: 0.9 })));
+    const pm = new THREE.MeshStandardMaterial({ map: ft, color: theme === 'night' ? 0x9aa4b8 : 0xffffff, roughness: 0.9 });
+    if (theme === 'night') { g.setAttribute('uv1', new THREE.Float32BufferAttribute(uv1, 2)); pm.emissiveMap = janelasAcesas(); pm.emissive.setHex(0xffffff); pm.emissiveIntensity = 0.9; }
+    still(new THREE.Mesh(g, pm));
   } else if (theme === 'jungle') {
     for (let i = 0; i < 130; i++) { const [x, z] = around(HALF + 3, 42); far.push({ x, z, r: rng() * 6, s: 1.1 + rng() * 0.7 }); }
     jobs.push(put('arvoreLonge', far, false));
