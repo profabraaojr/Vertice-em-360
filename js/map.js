@@ -6,6 +6,7 @@ import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
+import { buildSky } from './ceu.js';
 import { softness } from './luz.js';
 
 export const CELL = 2;
@@ -415,8 +416,8 @@ const THEMES = {
     blocks: metalSet(['#8a3a2e', '#2f6e6a', '#5e6b34', '#2e4a7a']),
     blockMat: 'metal', crateMat: 'wood', barrelMat: 'plastic',
     barrels: [0x2b62b8, 0x2b62b8],
-    sky: 0x5d8fc9, fog: [0xcfc8ba, 80, 290], sunDir: [0.55, 0.78, 0.32], sun: [0xffe7c4, 3.1], sunGlow: [1, 0.85, 0.6],
-    hemi: [0xdfe8f6, 0x9a8468, 2.3], lamp: [0xffd9a0, 22, 6], lampGlow: 0xffe2a8,
+    fog: [0xcfc8ba, 80, 290], sunDir: [0.55, 0.78, 0.32], sun: [0xffe7c4, 3.1], sunGlow: [1, 0.85, 0.6],
+    hemi: [0xd6e8fc, 0x9a8468, 2.3], lamp: [0xffd9a0, 22, 6], lampGlow: 0xffe2a8,
     decor: 'city', stripes: true, exposure: 1, vmLight: 1, botView: 1, night: false,
     radar: { floor: '#24231f', inner: '#34332f' },
   }),
@@ -426,7 +427,7 @@ const THEMES = {
   }),
   night: () => ({
     ...THEMES.city(),
-    sky: 0x04060c, fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0xa4bbe8, 1.7], sunGlow: [0.45, 0.55, 0.8],
+    fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0xa4bbe8, 1.7], sunGlow: [0.45, 0.55, 0.8],
     hemi: [0x5a72a8, 0x3a4052, 1.35], lamp: [0xffc27a, 34, 4], lampGlow: 0xffd08a,
     decor: 'night', exposure: 1, vmLight: 0.48, botView: 0.55, night: true,
     olhos: 2.1, contorno: [0x86a4e0, 0.34], // quanto o mapa ganhou de luz (óculos, miras e cenas descontam) e luz de contorno dos corpos
@@ -443,7 +444,7 @@ const THEMES = {
     blocks: [std({ color: 0x7a7a6a, roughness: 0.95 }), std({ color: 0x7a7a6a, roughness: 0.95 })],
     blockMat: 'concrete', crateMat: 'concrete', barrelMat: 'wood',
     barrels: [0x6a5230, 0x4a5a34],
-    sky: 0x6fa6c8, fog: [0xa9bda4, 34, 170], sunDir: [0.35, 0.86, 0.38], sun: [0xfff1c9, 2.7], sunGlow: [1, 0.9, 0.7],
+    fog: [0xa9bda4, 34, 170], sunDir: [0.35, 0.86, 0.38], sun: [0xfff1c9, 2.7], sunGlow: [1, 0.9, 0.7],
     hemi: [0xe0f0d8, 0x5e6e48, 2.3], lamp: [0xffb060, 16, 4], lampGlow: 0xffb866,
     decor: 'jungle', stripes: false, exposure: 1, vmLight: 0.9, botView: 0.85, night: false,
     radar: { floor: '#1d2a18', inner: '#3a3222' },
@@ -459,8 +460,8 @@ const THEMES = {
     blocks: [std({ color: 0x7a7a6a, roughness: 0.95 }), std({ color: 0x7a7a6a, roughness: 0.95 })],
     blockMat: 'concrete', crateMat: 'concrete', barrelMat: 'concrete', // urnas de barro param o projétil
     barrels: [0xa8643a, 0x8a4e2c],
-    sky: 0x3f5f9a, fog: [0xe4b88a, 75, 280], sunDir: [0.78, 0.4, 0.36], sun: [0xffc48a, 3.0], sunGlow: [1, 0.7, 0.4],
-    hemi: [0xf4e0c4, 0xa8845c, 2.0], lamp: [0xff9a40, 18, 4], lampGlow: 0xff8a30,
+    fog: [0xe4b88a, 75, 280], sunDir: [0.78, 0.4, 0.36], sun: [0xffc48a, 3.0], sunGlow: [1, 0.7, 0.4],
+    hemi: [0xf6dcd0, 0xa8845c, 2.0], lamp: [0xff9a40, 18, 4], lampGlow: 0xff8a30,
     decor: 'ruins', stripes: false, exposure: 1, vmLight: 1, botView: 1, night: false,
     radar: { floor: '#2a2418', inner: '#3c3424' },
   }),
@@ -544,7 +545,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   PAD = (N - 36) / 2;
   TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const T = THEMES[def.theme]();
-  setWorldEnvironment(renderer, def.theme, { top: T.sky, horizon: T.fog[0], ground: [T.hemi[1], T.night ? 0.3 : Math.min(1, T.hemi[2] * 0.45)], glow: T.sunGlow, sunDir: new THREE.Vector3(...T.sunDir).normalize() });
+  setWorldEnvironment(renderer, def.theme, T);
   const rng = mulberry32(seed || 77);
   const boxes = []; // colisores {min,max,mat}
   const addCollider = (x0, y0, z0, x1, y1, z1, mat) => boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat });
@@ -850,44 +851,8 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   scene.fog = new THREE.Fog(fogColor, T.fog[1], T.fog[2]);
   scene.background = fogColor;
 
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      top: { value: new THREE.Color(T.sky) },
-      horizon: { value: fogColor.clone() },
-      sunDir: { value: sunDir },
-      glow: { value: new THREE.Vector3(...T.sunGlow) },
-    },
-    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 glow; varying vec3 vDir;
-      void main(){ float h = clamp(vDir.y, 0.0, 1.0); vec3 col = mix(horizon, top, pow(h, 0.55));
-      float s = max(dot(normalize(vDir), sunDir), 0.0); col += glow * (pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.25);
-      gl_FragColor = vec4(col, 1.0); }`,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(320, 32, 16), skyMat);
-  skyDome.renderOrder = -1;
-  root.add(skyDome);
-  if (T.night) {
-    // estrelas
-    const n = 700;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const a = rng() * Math.PI * 2, e = Math.asin(0.08 + rng() * 0.92);
-      pos[i * 3] = Math.cos(a) * Math.cos(e) * 300; pos[i * 3 + 1] = Math.sin(e) * 300; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * 300;
-    }
-    const sgeo = new THREE.BufferGeometry();
-    sgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const stars = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.8, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85, depthWrite: false }));
-    stars.frustumCulled = false;
-    root.add(stars);
-    // lua
-    const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.windowGlow(), color: 0xcfdcff, fog: false, depthWrite: false }));
-    moon.position.copy(sunDir).multiplyScalar(290);
-    moon.scale.setScalar(34);
-    root.add(moon);
-  }
+  const sky = buildSky(def.theme, T, sunDir, low, rng), skyDome = sky.dome;
+  root.add(sky.group);
 
   // ---------- navegação ----------
   const walk = [];

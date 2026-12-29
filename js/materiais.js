@@ -2,6 +2,7 @@
 // (tinta, mancha, ferrugem) e tecido sem brilho.
 import * as THREE from 'three';
 import { rim } from './luz.js';
+import { skyForReflection } from './ceu.js';
 
 // ---------- reflexo do ambiente ----------
 const cache = new Map();   // um por tema de mapa
@@ -9,18 +10,10 @@ const followers = new Set(); // materiais de corpos e armas, que duram mais que 
 let current = null;
 
 // Céu, horizonte e chão do tema, em um mapa de reflexo já filtrado por aspereza.
-export function setWorldEnvironment(renderer, theme, { top, horizon, ground, glow, sunDir }) {
+export function setWorldEnvironment(renderer, theme, T) {
   if (!cache.has(theme)) {
-    const scene = new THREE.Scene();
-    const c = (v) => ({ value: new THREE.Color(v) });
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false,
-      uniforms: { top: c(top), horizon: c(horizon), ground: { value: new THREE.Color(ground[0]).multiplyScalar(ground[1]) }, glow: { value: new THREE.Vector3(...glow) }, sunDir: { value: sunDir.clone() } },
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 top, horizon, ground, glow, sunDir; varying vec3 vDir;
-        void main(){ vec3 d = normalize(vDir); vec3 sky = mix(horizon, top, pow(clamp(d.y, 0.0, 1.0), 0.55)) + glow * pow(max(dot(d, sunDir), 0.0), 24.0);
-        gl_FragColor = vec4(mix(ground, sky, smoothstep(-0.06, 0.03, d.y)), 1.0); }`,
-    });
+    const scene = new THREE.Scene(), ground = new THREE.Color(T.hemi[1]).multiplyScalar(T.night ? 0.3 : Math.min(1, T.hemi[2] * 0.45));
+    const mat = skyForReflection(theme, T, new THREE.Vector3(...T.sunDir), ground); // o mesmo céu, com nuvens
     const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), mat);
     scene.add(ball);
     const pmrem = new THREE.PMREMGenerator(renderer);
