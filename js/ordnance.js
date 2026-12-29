@@ -73,10 +73,7 @@ export class Ordnance {
     g.audio.rocketLaunch(shooter && shooter.isPlayer ? null : o);
     // sopro traseiro
     const back = _b.copy(o).addScaledVector(d, -0.7);
-    for (let i = 0; i < 14; i++) {
-      g.effects.soft.emit(back.x, back.y, back.z, -d.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, -d.y * 3 + Math.random(), -d.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2,
-        0.8 + Math.random() * 0.6, 0.25 + Math.random() * 0.25, 0.7, 0.68, 0.64, 0.5, -0.3, 1.5, 1.6);
-    }
+    g.effects.backblast(back, d);
     return r;
   }
 
@@ -115,8 +112,7 @@ export class Ordnance {
       r.mesh.lookAt(_b.copy(r.pos).sub(_a));
       // rastro de fumaça e brilho do motor
       if (Math.random() < 0.9) {
-        g.effects.soft.emit(r.pos.x - _a.x * 0.25, r.pos.y - _a.y * 0.25, r.pos.z - _a.z * 0.25, (Math.random() - 0.5) * 0.4, 0.3 + Math.random() * 0.3, (Math.random() - 0.5) * 0.4,
-          0.9 + Math.random() * 0.5, 0.14, 0.78, 0.76, 0.72, 0.55, -0.15, 1.2, 1.8);
+        g.effects.trail(r.pos.x - _a.x * 0.25, r.pos.y - _a.y * 0.25, r.pos.z - _a.z * 0.25);
         g.effects.glow.emit(r.pos.x - _a.x * 0.22, r.pos.y - _a.y * 0.22, r.pos.z - _a.z * 0.22, 0, 0, 0, 0.06, 0.07, 1, 0.65, 0.25, 1, 0, 0, 0);
       }
     }
@@ -167,14 +163,9 @@ export class Ordnance {
       g.scene.add(m);
       this.blasts.push({ mesh: m, t: 0, dur, r0, r1 });
     };
-    mk(0xffc060, 0.3, 2.6, 0.32);
-    mk(0xff6a20, 0.5, 3.4, 0.5);
+    mk(0xffc060, 0.3, 1.5, 0.12); // só o estalo inicial: o fogo está nas próprias nuvens
     const k = g.effects.density || 1;
-    for (let i = 0; i < Math.round(26 * k); i++) {
-      const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
-      g.effects.soft.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s + n.x * 3, 1.5 + Math.random() * 4 + n.y * 2, Math.sin(a) * s + n.z * 3,
-        1.6 + Math.random() * 1.6, 0.5 + Math.random() * 0.6, 0.32, 0.3, 0.28, 0.75, -0.4, 1.6, 1.4);
-    }
+    g.effects.explosion(p, n);
     for (let i = 0; i < Math.round(30 * k); i++) {
       g.effects.glow.emit(p.x, p.y + 0.2, p.z, (Math.random() - 0.5) * 18 + n.x * 6, Math.random() * 12 + n.y * 4, (Math.random() - 0.5) * 18 + n.z * 6,
         0.5 + Math.random() * 0.6, 0.04 + Math.random() * 0.04, 1, 0.7, 0.3, 1, 12, 0.6, 0);

@@ -1,6 +1,7 @@
 // Partida cooperativa. O anfitrião roda as regras, os bots e todo o dano; cada convidado
 // simula apenas o próprio movimento e as próprias armas, envia posição, mira e disparos,
 // e recebe do anfitrião o estado do mundo (~20 vezes por segundo) e os efeitos.
+import { power } from './effects.js';
 import * as THREE from 'three';
 import { Proxy } from './remote.js';
 import { Player } from './player.js';
@@ -447,6 +448,7 @@ export function installCoop(Game) {
       const first = f.e[0];
       _d.set(first ? first[0] - _m.x : 0, first ? first[1] - _m.y : 0, first ? first[2] - _m.z : -1).normalize();
       if ((def.flash ?? 1) > 0.05) this.effects.muzzle(_m, _d, !!def.beam);
+      this.effects.gunSmoke(_m, _d, def);
       if (L.distanceToSquared(_m) < 120 * 120) this.audio.shot(def.sound, _m, 1);
       f.e.forEach((e, i) => {
         _e.set(e[0], e[1], e[2]);
@@ -454,7 +456,7 @@ export function installCoop(Game) {
         else if (i < 2 || i === f.e.length - 1) this.effects.tracer(_m, _e, 260);
         _n.set(e[4], e[5], e[6]);
         if (e[3] === 1) {
-          if (def.beam) this.effects.energyImpact(_e, _n); else this.effects.impact(_e, _n, MATS[e[7]]);
+          if (def.beam) this.effects.energyImpact(_e, _n); else this.effects.impact(_e, _n, MATS[e[7]], power(def));
           if (L.distanceToSquared(_e) < 1600) this.audio.impact(_e, MATS[e[7]]);
         } else if (e[3] === 2) {
           _d.subVectors(_e, _m).normalize();
@@ -498,13 +500,13 @@ export function installCoop(Game) {
     const end = new THREE.Vector3();
     for (const s of path.soft) {
       if (s.t >= best) break;
-      this.effects.impact(end.copy(o).addScaledVector(d, s.t), new THREE.Vector3(s.nx, s.ny, s.nz), s.mat);
+      this.effects.impact(end.copy(o).addScaledVector(d, s.t), new THREE.Vector3(s.nx, s.ny, s.nz), s.mat, power(def));
     }
     end.copy(o).addScaledVector(d, best);
     if (body && !def.pierce) {
       if (this.isEnemy(shooter, body)) { if (def.beam) this.effects.energyHit(end, d); else this.effects.blood(end, d, false); }
     } else if (wall) {
-      if (def.beam) this.effects.energyImpact(end, wall.n); else this.effects.impact(end, wall.n, wall.mat);
+      if (def.beam) this.effects.energyImpact(end, wall.n); else this.effects.impact(end, wall.n, wall.mat, power(def));
       if (this.listenerPos.distanceToSquared(end) < 1600) this.audio.impact(end, wall.mat);
     }
     return end;

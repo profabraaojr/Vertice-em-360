@@ -1,5 +1,6 @@
 // Núcleo da partida: modos, rodadas, disparos, dano, renascimento e câmera.
 import { SOFT } from './physics.js';
+import { power } from './effects.js';
 import * as THREE from 'three';
 import { StoryMission, missionById, AGENT } from './story.js';
 import { Training, EXTREME_SOCKS, ULTRA_SOCKS } from './training.js';
@@ -543,7 +544,7 @@ export class Game {
       if (s.t >= best) break;
       _end.copy(o).addScaledVector(d, s.t);
       _n.set(s.nx, s.ny, s.nz);
-      this.effects.impact(_end, _n, s.mat);
+      this.effects.impact(_end, _n, s.mat, power(def));
       this.fxRecordEnd(_end, 1, _n, s.mat);
       if (this.listenerPos.distanceToSquared(_end) < 40 * 40) this.audio.impact(_end, s.mat);
     }
@@ -554,7 +555,7 @@ export class Game {
       /* o projétil parou num corpo */    } else if (hit) {
       const mat = hit.mat;
       _n.set(hit.nx, hit.ny, hit.nz);
-      if (def.beam) this.effects.energyImpact(_end, _n); else this.effects.impact(_end, _n, mat);
+      if (def.beam) this.effects.energyImpact(_end, _n); else this.effects.impact(_end, _n, mat, power(def));
       this.fxRecordEnd(_end, 1, _n, mat);
       if (this.listenerPos.distanceToSquared(_end) < 40 * 40) this.audio.impact(_end, mat);
     }
@@ -626,6 +627,7 @@ export class Game {
     if (def.model.type === 'sniper') this.audio.bolt();
     this.viewmodel.fire();
     if ((def.flash ?? 1) > 0.05) this.effects.playerMuzzleLight(muzzleCopy, !!def.beam);
+    this.effects.gunSmoke(muzzleCopy, _base, def, true);
     p.spottedUntil = Math.max(p.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
     this.noise(_o, def.noise ?? 50, p);
     if (this.bulletCam.pending) this.bulletCam.begin();
@@ -781,6 +783,7 @@ export class Game {
     }
     this.fxEndShot(b, def, muzzle);
     if ((def.flash ?? 1) > 0.05) this.effects.muzzle(muzzle, _base, !!def.beam);
+    this.effects.gunSmoke(muzzle, _base, def);
     if (this.listenerPos.distanceToSquared(muzzle) < 120 * 120) this.audio.shot(def.sound, muzzle, 1);
     const ctrl = 1 - b.diff.recoilControl;
     b.pitch += def.recoil * DEG * ctrl * 0.55;

@@ -223,7 +223,7 @@ export class BulletCam {
       const look = tip.clone().addScaledVector(this.d, 0.6 * smooth(k / 0.35) * (1 - open));
       this.camera(_b, look, lerp(38, 46, smooth(k / 0.4)));
       this.emitT -= dt;
-      if (this.emitT <= 0) { this.emitT = 0.035; g.effects.soft.emit(tip.x - this.d.x * 0.12, tip.y - this.d.y * 0.12, tip.z - this.d.z * 0.12, rand(-0.05, 0.05), rand(-0.02, 0.06), rand(-0.05, 0.05), 0.12, 0.02, 0.85, 0.88, 0.92, 0.22, 0, 0, 0.25); }
+      if (this.emitT <= 0) { this.emitT = 0.035; g.effects.soft.emit(tip.x - this.d.x * 0.12, tip.y - this.d.y * 0.12, tip.z - this.d.z * 0.12, rand(-0.05, 0.05), rand(-0.02, 0.06), rand(-0.05, 0.05), 0.12, 0.02, 0.7, 0.75, 0.82, 0.22, 0, 0, 0.25); }
     } else {
       if (!this.hit) this.resolve();
       const k = (t - T_MUZZLE - this.flight) / T_IMPACT;

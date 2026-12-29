@@ -6,6 +6,7 @@
 // e o acerto acontece onde e quando a trajetória encontra a placa, o poste, o muro ou o chão.
 // Dojô: suportes de bambu cortados pela espada na altura da mira; golpe leve corta na diagonal
 // (alternando o lado) e golpe pesado corta na horizontal.
+import { power } from './effects.js';
 import * as THREE from 'three';
 import { settings, saveSettings } from './settings.js';
 import { RANGE, cellToWorld } from './map.js';
@@ -681,7 +682,7 @@ export class Training {
     T.left--;
     if (c && !c.plate) {
       const dist = c.p.distanceTo(g.camera.position);
-      if (b.def.beam) g.effects.energyImpact(c.p, c.n); else g.effects.impact(c.p, c.n, c.mat);
+      if (b.def.beam) g.effects.energyImpact(c.p, c.n); else g.effects.impact(c.p, c.n, c.mat, power(b.def));
       if (dist < 40) g.audio.impact(c.p, c.mat);
       else if (c.ground) this.puff(c.p, this.ultra ? 2.4 : Math.min(1, 0.15 + dist / 700)); // poeira visível pela luneta
     }
@@ -778,11 +779,7 @@ export class Training {
 
   // nuvem de poeira grande o bastante para ser vista pela luneta a 2 km
   puff(pt, k = 1) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xc9b48e, transparent: true, opacity: 0.85, depthWrite: false });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), mat);
-    mesh.position.copy(pt);
-    this.game.scene.add(mesh);
-    this.puffs.push({ mesh, life: 1.6, max: 1.6, size: 2.2 * k, rise: 1.2 });
+    this.game.effects.dustCloud(pt, k);
   }
 
   flash(pt, R) {

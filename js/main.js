@@ -82,6 +82,7 @@ class App {
       scene: this.scene, camera: this.camera, world: this.world, nav: this.nav, map: this.map,
       audio: this.audio, input: this.input, effects: this.effects, viewmodel: this.viewmodel, hud: this.hud,
     });
+    Object.assign(this.effects, { world: this.world, map: this.map, wind: this.game.wind, eye: this.camera.position });
     this.net = new Net();
     this.game.net = this.net;
     this.net.onMessage = (peerId, msg) => this.onNetMessage(peerId, msg);
@@ -191,6 +192,7 @@ class App {
     this.nav = new Nav(this.map.walk);
     this.game.map = this.map;
     this.game.world = this.world;
+    this.effects.world = this.world; this.effects.map = this.map;
     this.game.nav = this.nav;
     this.hud.map = this.map;
     this.applySettings();

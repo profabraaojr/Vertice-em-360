@@ -363,7 +363,7 @@ export class DeathFx {
     const s = this.fx.soft;
     for (let i = 0; i < n; i++) {
       const v = rand(0.25, 1) * sp;
-      s.emit(o.x, o.y, o.z, d.x * v + rand(-cone, cone), d.y * v + rand(-cone, cone) + 0.5, d.z * v + rand(-cone, cone), life * rand(0.6, 1.2), size * rand(0.6, 1.4), rand(0.34, 0.52), 0.02, 0.025, a, 8, 0.8, 0.02);
+      s.emit(o.x, o.y, o.z, d.x * v + rand(-cone, cone), d.y * v + rand(-cone, cone) + 0.5, d.z * v + rand(-cone, cone), life * rand(0.6, 1.2), size * rand(0.6, 1.4), rand(0.2, 0.4), 0.006, 0.008, a, 8, 0.8, 0.02);
     }
   }
 
@@ -383,7 +383,7 @@ export class DeathFx {
         this.spray(o, n, Math.round(16 * k), 2.2, 0.8, 0.045, 0.5, 0.95);
         const out = o.clone().addScaledVector(d, 0.26);
         this.spray(out, d, Math.round(22 * k), 3 + D.p * 3, 0.9, 0.042, 0.7, 0.95);
-        for (let i = 0; i < Math.round(6 * k); i++) this.fx.soft.emit(out.x, out.y, out.z, d.x * rand(0.4, 2) + rand(-0.4, 0.4), d.y + rand(0, 0.7), d.z * rand(0.4, 2) + rand(-0.4, 0.4), rand(0.35, 0.7), rand(0.1, 0.2), 0.42, 0.03, 0.03, 0.4, 0.8, 2.5, 0.5);
+        for (let i = 0; i < Math.round(6 * k); i++) this.fx.soft.emit(out.x, out.y, out.z, d.x * rand(0.4, 2) + rand(-0.4, 0.4), d.y + rand(0, 0.7), d.z * rand(0.4, 2) + rand(-0.4, 0.4), rand(0.35, 0.7), rand(0.1, 0.2), 0.28, 0.008, 0.008, 0.4, 0.8, 2.5, 0.5);
         // respingos na parede atrás e no chão
         this.splatter(world, out, d, 3.6, 0.8);
         for (let i = 0; i < 2; i++) this.splatter(world, out, _v.copy(d).add(_w.set(rand(-0.45, 0.45), rand(-0.9, -0.2), rand(-0.45, 0.45))).normalize().clone(), 3, 0.5);
@@ -393,7 +393,7 @@ export class DeathFx {
     // chegada ao chão (ou à parede): baque, poeira, metal da arma e poça
     const at = restAt(c, D, new THREE.Vector3());
     this.queue.push({ t: landing(D), f: () => {
-      for (let i = 0; i < Math.round(14 * k); i++) { const a = rand(0, 6.28); this.fx.soft.emit(at.x + Math.cos(a) * 0.35, at.y + 0.06, at.z + Math.sin(a) * 0.35, Math.cos(a) * rand(0.4, 1.3), rand(0.1, 0.5), Math.sin(a) * rand(0.4, 1.3), rand(0.5, 1), rand(0.1, 0.2), 0.6, 0.55, 0.47, 0.32, -0.1, 2.5, 0.45); }
+      this.fx.thud(at);
       if (g.audio.bodyFall) g.audio.bodyFall(at, D.p);
     } });
     if (gore !== 'completo' || cut || D.h) return;
