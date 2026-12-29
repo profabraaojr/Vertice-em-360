@@ -2,6 +2,7 @@
 // guardada nos vértices. Peças repetidas são desenhadas em grupo, o que mantém o mapa leve no celular.
 import * as THREE from 'three';
 import { mulberry32 } from './utils.js';
+import { buildArchitecture } from './arquitetura.js';
 
 const BIN = {
   pecas: 'assets/mapas/pecas.bin', cidade: 'assets/mapas/cidade.bin', selva: 'assets/mapas/selva.bin',
@@ -116,7 +117,7 @@ export const foliageWind = { value: 0.4 };
 
 export async function loadScenery(theme, spec, HALF, low) {
   const L = LOOK[theme] || CITY;
-  const [arch, kit] = await Promise.all([getBin(L.bin), getBin('pecas')]);
+  const [arch, kit] = await Promise.all([spec.plan ? null : getBin(L.bin), getBin('pecas')]);
   const root = new THREE.Group();
   root.name = 'cenario';
   const rng = mulberry32(91);
@@ -134,10 +135,13 @@ export async function loadScenery(theme, spec, HALF, low) {
   const still = (m) => { m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); return m; };
 
   // ---------- arquitetura ----------
-  await Promise.all(['fora', 'dentro', 'piso', 'teto', 'remate', 'chao', 'cobertura'].filter((k) => arch.meta[k]).map(async (k) => {
+  // planta gerada: as malhas são erguidas aqui; planta fixa: vêm prontas do Blender
+  const PARTS = ['fora', 'dentro', 'piso', 'teto', 'remate', 'chao', 'cobertura'];
+  const built = spec.plan ? buildArchitecture(spec.plan, HALF, theme, Object.fromEntries(PARTS.map((k) => [k, L[k][1]]))) : null;
+  await Promise.all(PARTS.filter((k) => (built ? built[k] : arch.meta[k])).map(async (k) => {
     const [tex, tile, color, rough, metal] = L[k];
     const mt = await mat(tex, color, rough, metal);
-    for (const g of quarters(geometry(arch, k, tile))) {
+    for (const g of quarters(built ? built[k] : geometry(arch, k, tile))) {
       const m = new THREE.Mesh(g, mt);
       m.castShadow = k === 'fora' || k === 'dentro' || k === 'cobertura';
       m.receiveShadow = true;

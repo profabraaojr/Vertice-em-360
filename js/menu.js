@@ -618,7 +618,7 @@ export class Menu {
   // ---------- pausa e fim ----------
   showPause(note = '') {
     const coop = this.app.game.coop;
-    $('pause-note').textContent = note || (coop ? 'Partida cooperativa: o jogo continua enquanto você está no menu.' : 'A partida está pausada.');
+    $('pause-note').textContent = note || (coop ? 'Partida cooperativa: o jogo continua enquanto você está no menu.' : `A partida está pausada.${this.app.map.seed ? ` Mapa nº ${this.app.map.seed}.` : ''}`);
     document.querySelector('#screen-pause [data-action="restart"]').classList.toggle('hidden', this.app.game.isClient);
     document.querySelector('#screen-pause [data-action="quit"]').textContent = this.app.net.active ? (this.app.net.role === 'host' ? 'Encerrar a sala' : 'Sair da sala') : 'Sair para o menu';
     const canLo = this.app.game.config && (this.app.game.config.mode !== 'team' || true);

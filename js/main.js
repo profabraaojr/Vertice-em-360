@@ -9,6 +9,7 @@ import { activeLayout, onLayoutChange } from './touchlayout.js';
 import { Lobby } from './lobby.js';
 import { Chat } from './chat.js';
 import { buildMap, MAPS } from './map.js';
+import { newSeed, cleanSeed } from './gerador.js';
 import { foliageTime, foliageWind, preloadScenery } from './cenario.js';
 import { World } from './physics.js';
 import { Nav } from './nav.js';
@@ -174,15 +175,17 @@ class App {
 
   // ---------- mapas ----------
   // Troca o cenário: descarta o atual e monta o escolhido, com colisores e navegação novos.
-  loadMap(id) {
+  // Com semente, a planta é gerada (js/gerador.js); sem ela, vale o desenho fixo.
+  loadMap(id, seed = 0) {
+    seed = cleanSeed(seed);
     if (!MAPS[id]) id = 'ferrugem';
     const low = settings.quality === 'baixa';
-    if (this.map && this.map.id === id && this.map.low === low) return;
+    if (this.map && this.map.id === id && this.map.seed === seed && this.map.low === low) return;
     this.setNightVision(false);
     this.game.cleanup();
     this.effects.clear();
     this.map.dispose();
-    this.map = buildMap(this.scene, this.renderer, id, low);
+    this.map = buildMap(this.scene, this.renderer, id, low, seed);
     this.world = new World(this.map.boxes, this.map.half);
     this.world.trees = this.map.trees;
     this.nav = new Nav(this.map.walk);
@@ -319,7 +322,7 @@ class App {
     this.audio.init();
     this.lastConfig = null;
     this.menu.hideAll();
-    this.loadMap(msg.config.map || 'ferrugem');
+    this.loadMap(msg.config.map || 'ferrugem', msg.config.seed);
     this.setNightVision(false);
     this.game.startClient(msg);
     this.hud.setNightVision(false, this.map.night);
@@ -425,9 +428,12 @@ class App {
   startMatch(cfg) {
     this.audio.init();
     cfg = { ...cfg };
+    // cada partida nova sorteia um mapa; as missões e o Centro de Treinamento mantêm o desenho fixo
+    if (cfg.mode === 'story' || cfg.map === 'estande') delete cfg.seed;
+    else if (cfg.seed === undefined) cfg.seed = newSeed();
     this.lastConfig = { ...cfg };
     this.menu.hideAll();
-    this.loadMap(cfg.map || 'ferrugem');
+    this.loadMap(cfg.map || 'ferrugem', cfg.seed);
     this.viewmodel.setLook(cfg.mode === 'story' ? { uniform: 'swat' } : activeLook());
     this.setNightVision(false);
     this.game.start(cfg);
@@ -489,7 +495,8 @@ class App {
   restart() {
     if (this.net.active && this.state === 'ended') { this.backToRoom(); return; }
     if (this.net.role === 'guest') { this.backToRoom(); return; }
-    if (this.lastConfig) this.startMatch({ ...this.lastConfig, intro: false }); // na repetição, direto para a ação
+    // reiniciar no meio da partida repete o mapa; jogar de novo depois do fim sorteia outro
+    if (this.lastConfig) this.startMatch({ ...this.lastConfig, intro: false, seed: this.state === 'ended' ? undefined : this.lastConfig.seed }); // na repetição, direto para a ação
   }
 
   quitToMenu() {

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { mulberry32 } from './utils.js';
 import { loadScenery } from './cenario.js';
+import { generate, cleanSeed } from './gerador.js';
+import { roofRise } from './arquitetura.js';
 
 export const CELL = 2;
 // Lado do mapa carregado, em células. Os mapas de combate têm 52 (104 m); o Centro de Treinamento, 36.
@@ -171,7 +173,7 @@ function makeLayout(def) {
 
 export const MAPS = {
   ferrugem: { id: 'ferrugem', name: 'Distrito Ferrugem', tag: 'Dia', theme: 'city', top: TOP_URBAN, ring: 'urban', desc: 'Complexo industrial ao sol: depósitos, escritórios e um pátio de contêineres.' },
-  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O mesmo distrito sob a lua. Quase nada se vê sem os óculos de visão noturna (tecla X).' },
+  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob a lua. Quase nada se vê sem os óculos de visão noturna (tecla X).' },
   selva: { id: 'selva', name: 'Selva Esmeralda', tag: 'Selva', theme: 'jungle', top: TOP_JUNGLE, ring: 'jungle', desc: 'Clareiras entre árvores altas, moitas que escondem, rochas e cabanas de bambu.' },
   estande: { id: 'estande', name: 'Centro de Treinamento', tag: 'Treino', theme: 'range', top: TOP_RANGE, training: true, desc: 'Estande de tiro de longa distância e dojô de cortes em bambu.' },
   ruinas: { id: 'ruinas', name: 'Ruínas de Aruanã', tag: 'Construção antiga', theme: 'ruins', top: TOP_RUINS, ring: 'ruins', desc: 'Templo de pedra ao entardecer: colunatas, câmaras e muros em ruínas.' },
@@ -351,6 +353,50 @@ export function wallSpots(avoid = []) {
   return spots;
 }
 
+// ---------- adereços dos mapas gerados: a posição sai da planta ----------
+// Placas nas fachadas: duas células seguidas de parede ou janela, com rua livre à frente.
+function planSigns(buildings) {
+  const out = [], solid = (x, y) => charAt(x, y) === '#' || charAt(x, y) === 'w';
+  for (const b of buildings) {
+    const spots = [];
+    const add = (x, y, ax, ay, dx, dy) => {
+      for (const k of [0, 1]) if (!solid(x + ax * k, y + ay * k) || charAt(x + ax * k + dx, y + ay * k + dy) !== '.') return;
+      const px = dx ? (dx > 0 ? x + 1 : x) : x + 1, py = dy ? (dy > 0 ? y + 1 : y) : y + 1;
+      const mid = Math.abs(x + ax / 2 - (b.x0 + b.x1) / 2) + Math.abs(y + ay / 2 - (b.y0 + b.y1) / 2);
+      spots.push({ x: x0of(px) + dx * 0.03, z: x0of(py) + dy * 0.03, ry: Math.atan2(dx, dy), mid });
+    };
+    for (let x = b.x0; x < b.x1; x++) { add(x, b.y0, 1, 0, 0, -1); add(x, b.y1, 1, 0, 0, 1); }
+    for (let y = b.y0; y < b.y1; y++) { add(b.x0, y, 0, 1, -1, 0); add(b.x1, y, 0, 1, 1, 0); }
+    if (!spots.length) continue;
+    spots.sort((p, q) => p.mid - q.mid);
+    out.push({ text: b.kind === 'salas' ? 'ESCRITÓRIO' : 'DEPÓSITO', sub: b.y0 + b.y1 < N ? 'BLOCO NORTE' : 'BLOCO SUL', ...spots[0] });
+  }
+  return out;
+}
+// Maior trecho livre junto ao muro norte (canos).
+function northRun() {
+  let best = { a: 1, n: 0 }, a = 1;
+  for (let x = 1; x < N; x++) {
+    if (x < N - 1 && '.x'.includes(charAt(x, 1))) continue;
+    if (x - a > best.n) best = { a, n: x - a };
+    a = x + 1;
+  }
+  const n = Math.min(12, best.n);
+  return { x: x0of(best.a) + best.n * CELL / 2, z: HALF - CELL, len: Math.max(2, n * CELL - 1) };
+}
+// Dois postes de luz no pátio central, encostados numa parede.
+function yardPosts() {
+  let best = null, bd = 1e9;
+  for (let y = 10; y < N / 2; y++) for (let x = 10; x < N - 10; x++) {
+    if (charAt(x, y) !== '.') continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const d = Math.hypot(x - 25, y - 19);
+      if (charAt(x + dx, y + dy) === '#' && d < bd) { bd = d; best = [cellToWorld(x) + dx * 0.85, cellToWorld(y) + dy * 0.85]; }
+    }
+  }
+  return best ? [best, [-best[0], -best[1]]] : [];
+}
+
 // ---------- temas ----------
 const std = (o) => new THREE.MeshStandardMaterial(o);
 const metalSet = (colors) => colors.map((c) => std({ color: new THREE.Color(c), roughness: 0.6, metalness: 0.2 }));
@@ -484,22 +530,25 @@ function buildRangeLane(root, addCollider, T, std) {
   }
 }
 
-export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
+export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed = 0) {
   const def = MAPS[mapId] || MAPS.ferrugem;
-  LAYOUT = makeLayout(def);
+  // com semente a planta é gerada; sem ela vale o desenho fixo, de que as missões dependem
+  const plan = def.ring && cleanSeed(seed) ? generate(seed, def.theme) : null;
+  if (!plan) seed = 0;
+  LAYOUT = plan ? plan.rows : makeLayout(def);
   N = LAYOUT.length;
   HALF = (N * CELL) / 2;
   PAD = (N - 36) / 2;
   TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const T = THEMES[def.theme]();
-  const rng = mulberry32(77);
+  const rng = mulberry32(seed || 77);
   const boxes = []; // colisores {min,max,mat}
   const addCollider = (x0, y0, z0, x1, y1, z1, mat) => boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat });
   const root = new THREE.Group();
   root.name = `map-${def.id}`;
   const prov = new THREE.Group(); // volumes lisos, mostrados só enquanto o cenário do Blender carrega
   root.add(prov);
-  const spec = { crates: [], stacks: [], blocks: [], barrels: null, trees: null, bushes: null, columns: null, tufts: [] };
+  const spec = { crates: [], stacks: [], blocks: [], barrels: null, trees: null, bushes: null, columns: null, tufts: [], plan };
 
   const metal = std({ map: TX.metalPlate(18), roughness: 0.55, metalness: 0.6 });
   const lampMat = std({ color: 0xfff3d6, emissive: T.lampGlow, emissiveIntensity: 2.2 });
@@ -544,7 +593,9 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
   });
 
   // piso interno, cobertura e pontos de luz
-  const interiorRects = greedyRects((x, y) => charAt(x, y) === ',');
+  // nos mapas gerados a cobertura também passa por cima da mobília
+  const indoor = plan && plan.buildings.some.bind(plan.buildings);
+  const interiorRects = greedyRects((x, y) => charAt(x, y) === ',' || (indoor && !'#wd'.includes(charAt(x, y)) && indoor((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)));
   const lampSpots = [];
   for (const r of interiorRects) {
     const x0 = X0(r.x), z0 = Z0(r.y), x1 = X0(r.x + r.w), z1 = Z0(r.y + r.h);
@@ -712,7 +763,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
 
   // ---------- entorno ----------
   if (T.decor === 'city' || T.decor === 'night') {
-    const signs = [
+    const signs = plan ? planSigns(plan.buildings) : [
       { text: 'DEPÓSITO', sub: 'SETOR OESTE', x: -14 + 0.03, z: -11, ry: Math.PI / 2 },
       { text: 'DEPÓSITO', sub: 'SETOR LESTE', x: 14 - 0.03, z: 11, ry: -Math.PI / 2 },
       { text: 'ESCRITÓRIO', sub: 'BLOCO NORTE', x: 13, z: -18 + 0.03, ry: 0 },
@@ -726,11 +777,11 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
     }
     const pipeGeo = new THREE.CylinderGeometry(0.12, 0.12, 1, 10);
     pipeGeo.rotateZ(Math.PI / 2);
-    for (const [z, off] of [[-34 + 0.25, 1], [34 - 0.25, -1]]) {
+    const run = plan ? northRun() : { x: 21, z: 34, len: 24 };
+    for (const [z, off] of [[-run.z + 0.25, 1], [run.z - 0.25, -1]]) {
       const p = new THREE.Mesh(pipeGeo, metal);
-      p.scale.set(24, 1, 1);
-      p.position.x = z < 0 ? 21 : -21;
-      p.position.set(z < 0 ? 21 : -21, 4.3, z);
+      p.scale.set(run.len, 1, 1);
+      p.position.set(z < 0 ? run.x : -run.x, 4.3, z);
       p.castShadow = true;
       root.add(p);
       const p2 = p.clone();
@@ -743,7 +794,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
     if (night) {
       // postes de luz nas bases e nos pátios
       const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 4.4, 8);
-      for (const [px, pz] of [[-43, -45], [43, 45], [-3, -13], [3, 13]]) {
+      for (const [px, pz] of [[-43, -45], [43, 45], ...(plan ? yardPosts() : [[-3, -13], [3, 13]])]) {
         const pole = new THREE.Mesh(poleGeo, metal);
         pole.position.set(px, 2.2, pz);
         root.add(pole);
@@ -893,12 +944,17 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false) {
   };
 
   const out = {
-    id: def.id, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
+    id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
     night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });
   out.trees = trees;
+  if (plan) {
+    // birutas na cumeeira dos dois maiores prédios (um de cada lado)
+    const area = (b) => (b.x1 - b.x0) * (b.y1 - b.y0), big = plan.buildings.slice().sort((a, b) => area(b) - area(a)).slice(0, 2);
+    out.socks = big.map((b) => [(X0(b.x0) + X0(b.x1 + 1)) / 2, WALL_H + roofRise(b, def.theme), (Z0(b.y0) + Z0(b.y1 + 1)) / 2, 3]);
+  }
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (charAt(x, y) === '.') spec.tufts.push([x0of(x), x0of(y), charAt(x - 1, y) === '#' || charAt(x + 1, y) === '#' || charAt(x, y - 1) === '#' || charAt(x, y + 1) === '#']);
   out.ready = loadScenery(def.theme, spec, HALF, low).then((g) => {
     if (out.dead) return;

@@ -22,7 +22,7 @@ async function abrir({ viewport = { width: 960, height: 540 }, device = null, qu
   if (passarAbertura) {
     await page.evaluate(() => { document.querySelector('#intro-ok').click(); document.querySelector('#age-ok').click(); __vertice.noLock = true; });
   }
-  await page.evaluate(instalar);
+  await page.evaluate(instalar, Number(process.env.SEMENTE || 0));
   return {
     page, context, browser, errors,
     async fechar() { await browser.close(); srv.kill(); },
@@ -30,7 +30,7 @@ async function abrir({ viewport = { width: 960, height: 540 }, device = null, qu
 }
 
 // Roda dentro da página: controla o laço do jogo.
-function instalar() {
+function instalar(semente) {
   const app = window.__vertice;
   app.renderer.setAnimationLoop(null);
   const T = window.T = {
@@ -51,7 +51,7 @@ function instalar() {
       return t;
     },
     start(cfg) {
-      app.startMatch({ map: 'ferrugem', mode: 'ffa', bots: 0, difficulty: 'soldado', botsShoot: true, timeLimit: 30, scoreLimit: 999, rounds: 3, ...cfg });
+      app.startMatch({ map: 'ferrugem', mode: 'ffa', bots: 0, difficulty: 'soldado', botsShoot: true, timeLimit: 30, scoreLimit: 999, rounds: 3, seed: semente, ...cfg }); // SEMENTE=0: planta fixa
       app.input.locked = true;
     },
     release() { const i = app.input; i.keys.clear(); i.mouse.left = i.mouse.right = i.mouse.leftPressed = i.mouse.rightPressed = false; },

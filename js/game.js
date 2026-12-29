@@ -95,7 +95,7 @@ export class Game {
   // Vento da partida e birutas do mapa (sempre ligadas ao mesmo estado de vento)
   setupWind() {
     for (const s of this.socks) s.dispose();
-    this.socks = (WINDSOCK_SPOTS[this.map.id] || []).map(([x, y, z, h]) => new Windsock(this.scene, x, y, z, h));
+    this.socks = (this.map.socks || WINDSOCK_SPOTS[this.map.id] || []).map(([x, y, z, h]) => new Windsock(this.scene, x, y, z, h));
     if (this.training && this.training.extreme) for (const [x, z] of this.training.ultra ? ULTRA_SOCKS : EXTREME_SOCKS) this.socks.push(new Windsock(this.scene, x, 0, z, this.training.ultra ? 7 : 4.2, this.training.ultra ? 4.2 : 2.4));
     if (this.config.mode === 'range') this.wind.setScenario(this.config.wind || 'none');
     else this.wind.randomize(0.5, 6.5);
