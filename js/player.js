@@ -1,6 +1,7 @@
 // Jogador: movimento em primeira pessoa, postura, câmera, recuo e uso das armas.
 import { Combatant, STAND_H, CROUCH_H } from './combatant.js';
 import { settings } from './settings.js';
+import { ViewMotion } from './camera.js';
 import { clamp, approach, damp, DEG, lerp } from './utils.js';
 
 const WALK = 4.7;
@@ -22,7 +23,8 @@ export class Player extends Combatant {
     this.landKick = 0;
     this.shake = 0;
     this.speed = 0;
-    this.bob = 0;
+    this.steps = 0;
+    this.view = new ViewMotion();
   }
 
   // miras e dispositivos de boca salvos no arsenal
@@ -38,6 +40,7 @@ export class Player extends Combatant {
     this.ads = 0;
     this.shake = 0;
     this.landKick = 0;
+    this.view.reset();
   }
 
   switchTo(slot, game) {
@@ -195,13 +198,15 @@ export class Player extends Combatant {
     this.speed = Math.hypot(this.vel.x, this.vel.z);
 
     // passos
-    if (this.onGround && this.speed > 1.2 && !this.crouching) {
-      this.stepDist += this.speed * dt;
-      const stride = this.sprinting ? 2.5 : 2.1;
-      if (this.stepDist > stride) {
-        this.stepDist = 0;
-        game.audio.footstep(this.sprinting ? 0.45 : 0.25);
-        game.noise(this.pos, this.sprinting ? 16 : 9, this);
+    if (this.onGround && this.speed > (this.crouching ? 0.6 : 1.2)) {
+      this.stepDist += (this.speed * dt) / (this.crouching ? 1.5 : this.sprinting ? 2.5 : 2.1);
+      if (this.stepDist >= 1) {
+        this.stepDist %= 1;
+        this.steps = (this.steps + 1) % 1000;
+        if (!this.crouching) {
+          game.audio.footstep(this.sprinting ? 0.45 : 0.25);
+          game.noise(this.pos, this.sprinting ? 16 : 9, this);
+        }
       }
     }
 
@@ -213,7 +218,7 @@ export class Player extends Combatant {
       if (canSwing && (input.mouse.right || input.mouse.rightPressed)) game.meleeAttack(this, true);
       else if (canSwing && (input.mouse.left || input.mouse.leftPressed)) game.meleeAttack(this, false);
       this.landKick = damp(this.landKick, 0, 8, dt);
-      this.shake = damp(this.shake, 0, 6, dt);
+      this.shake = damp(this.shake, 0, 5, dt);
       this.recoilPitch = approach(this.recoilPitch, 0, 20 * dt);
       this.recoilYaw = approach(this.recoilYaw, 0, 20 * dt);
       return;
@@ -283,19 +288,24 @@ export class Player extends Combatant {
       this.recoilYaw = approach(this.recoilYaw, 0, rr * (1.2 + Math.abs(this.recoilYaw) * 0.3));
     }
     this.landKick = damp(this.landKick, 0, 8, dt);
-    this.shake = damp(this.shake, 0, 6, dt);
+    this.shake = damp(this.shake, 0, 5, dt);
   }
 
-  applyCamera(camera, dt) {
-    const eye = this.eyeHeight();
-    const bobAmt = this.onGround ? Math.min(1, this.speed / 5) : 0;
-    this.bob += dt * (5 + this.speed * 1.4) * (bobAmt > 0.1 ? 1 : 0);
-    const bobY = Math.sin(this.bob * 2) * 0.025 * bobAmt * (1 - this.ads * 0.8);
-    camera.position.set(this.pos.x, this.pos.y + eye + bobY - this.landKick, this.pos.z);
-    const sh = this.shake;
+  // Pancada: a câmera reage para o lado de onde veio o dano.
+  hurtView(from, dmg, game) {
+    this.shake = Math.min(1.2, this.shake + dmg / 35);
+    this.recoilPitch += Math.min(3, dmg * 0.05);
+    const k = this.view.hurt(from ? from.x - this.pos.x : 0, from ? from.z - this.pos.z : 0, this.yaw, dmg);
+    game.viewmodel.jolt(k);
+  }
+
+  // Contagem de passos em ciclos: inteiro = pé no chão. O som, o corpo e a arma usam a mesma.
+  get stepPhase() { return this.steps + this.stepDist; }
+
+  applyCamera(camera, dt, scope = 0) {
     camera.rotation.order = 'YXZ';
-    camera.rotation.y = this.yaw + this.recoilYaw * DEG + (Math.random() - 0.5) * sh * 0.03;
-    camera.rotation.x = clamp(this.pitch + this.recoilPitch * DEG, -1.55, 1.55) + (Math.random() - 0.5) * sh * 0.03;
-    camera.rotation.z = Math.sin(this.bob) * 0.004 * bobAmt;
+    camera.position.set(this.pos.x, this.pos.y + this.eyeHeight() - this.landKick, this.pos.z);
+    camera.rotation.set(clamp(this.pitch + this.recoilPitch * DEG, -1.55, 1.55), this.yaw + this.recoilYaw * DEG, 0);
+    this.view.apply(camera, dt, { speed: this.speed, ground: this.onGround, sprint: this.sprintBlend, ads: this.ads, scope, phase: this.stepPhase, shake: this.shake, land: this.landKick });
   }
 }

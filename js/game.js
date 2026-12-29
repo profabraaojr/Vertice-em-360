@@ -629,6 +629,7 @@ export class Game {
     if (def.model.type === 'shotgun') this.audio.pump();
     if (def.model.type === 'sniper') this.audio.bolt();
     this.viewmodel.fire();
+    p.view.shot(def.recoil, p.ads);
     if ((def.flash ?? 1) > 0.05) this.effects.playerMuzzleLight(muzzleCopy, !!def.beam);
     this.effects.gunSmoke(muzzleCopy, _base, def, true);
     p.spottedUntil = Math.max(p.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
@@ -656,6 +657,7 @@ export class Game {
     p.recoilYaw += (Math.random() - 0.5) * def.recoilH;
     p.shake = Math.min(1.2, (p.shake || 0) + 0.35);
     this.viewmodel.fire(1.6);
+    p.view.shot(def.recoil, p.ads);
     p.spottedUntil = this.time + 1.5;
     this.noise(_o, 50, p);
   }
@@ -679,6 +681,7 @@ export class Game {
     p.recoilPitch = Math.min(14, p.recoilPitch + def.recoil);
     p.shake = Math.min(1.2, (p.shake || 0) + 0.2);
     this.viewmodel.fire(1.4);
+    p.view.shot(def.recoil, p.ads);
     p.spottedUntil = this.time + 1.2;
     this.noise(_o, 45, p);
   }
@@ -812,8 +815,7 @@ export class Game {
     if (victim.isPlayer) {
       this.hud.damage(attacker, this);
       this.audio.hurt();
-      victim.shake = Math.min(1.2, victim.shake + dmg / 35);
-      victim.recoilPitch += Math.min(3, dmg * 0.05);
+      victim.hurtView(attacker && attacker !== victim ? attacker.pos : null, dmg, this);
     } else if (victim.isRemote) {
       if (this.isHost) this.net.sendTo(victim.peerId, { t: 'dmg', a: attacker ? attacker.id : -1, ax: attacker ? attacker.pos.x : 0, az: attacker ? attacker.pos.z : 0, amt: dmg, hp: Math.max(0, victim.health) });
     } else if (victim.onDamaged) {
@@ -965,7 +967,7 @@ export class Game {
   frameTail(dt) {
     const p = this.player;
     // câmera
-    if (p.alive) p.applyCamera(this.camera, dt);
+    if (p.alive) p.applyCamera(this.camera, dt, this.scopeT);
     else this.updateDeathCamera(dt);
     const def = p.weapon.def;
     // luneta: a arma sobe até o olho, a imagem se fecha num túnel e a ampliação cresce suavemente
@@ -981,14 +983,15 @@ export class Game {
       targetFov = lerp(baseFov, this.zoomFov, z);
     }
     this.currentFov = this.scopeT > 0 ? targetFov : damp(this.currentFov, targetFov, 16, dt);
-    if (Math.abs(this.camera.fov - this.currentFov) > 0.01) {
-      this.camera.fov = this.currentFov;
+    const viewFov = this.currentFov + (p.alive ? p.view.fov(dt, this.currentFov, p.sprintBlend * Math.min(1, p.speed / 5), this.scopeT) : 0);
+    if (Math.abs(this.camera.fov - viewFov) > 0.01) {
+      this.camera.fov = viewFov;
       this.camera.updateProjectionMatrix();
-      this.effects.setScale(this.renderHeight || window.innerHeight, this.currentFov);
+      this.effects.setScale(this.renderHeight || window.innerHeight, viewFov);
     }
 
     this.viewmodel.update(dt, {
-      speed: p.speed, sprint: p.sprinting, sprintBlend: p.sprintBlend, ads: Math.max(p.ads, Math.min(1, this.scopeT * 1.6)), crouch: p.crouchT > 0.5,
+      speed: p.speed, step: p.stepPhase, sprint: p.sprinting, sprintBlend: p.sprintBlend, ads: Math.max(p.ads, Math.min(1, this.scopeT * 1.6)), crouch: p.crouchT > 0.5,
       reload: p.weapon.reloading ? p.weapon.reloadProgress : null,
       mdx: this.input.mouse.dx, mdy: this.input.mouse.dy, onGround: p.onGround,
       scoped: this.scopeT > 0.62, alive: p.alive, empty: p.weapon.mag === 0 && !p.weapon.def.melee, spin: p.weapon.spinT || 0, gl: p.weapon.gl, nade: p.alive ? p.nadeAim : null, nadeKind: p.nadeKind, nadeT: p.nadeT,

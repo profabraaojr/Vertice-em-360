@@ -15,6 +15,7 @@ const DEFAULTS = {
   quality: 'alta',
   renderScale: 1,
   fov: 80,
+  cameraMotion: 1, // balanço, tremida e abertura do campo de visão; a mira nunca depende disto
   showFps: false,
   master: 0.8,
   sfx: 0.9,
@@ -65,7 +66,7 @@ function matchPrefs(raw, def, modes, maxBots) {
 
 function sanitize(data) {
   const out = { ...DEFAULTS, ...data };
-  const range = { fov: [65, 105], renderScale: [0.5, 1], master: [0, 1], sfx: [0, 1], music: [0, 1], sensitivity: [0.1, 4], touchSens: [0.3, 3], scopeSens: [0.2, 2] };
+  const range = { fov: [65, 105], cameraMotion: [0, 1.5], renderScale: [0.5, 1], master: [0, 1], sfx: [0, 1], music: [0, 1], sensitivity: [0.1, 4], touchSens: [0.3, 3], scopeSens: [0.2, 2] };
   for (const [k, [min, max]] of Object.entries(range)) out[k] = num(out[k], DEFAULTS[k], min, max);
   for (const k of Object.keys(DEFAULTS)) if (typeof DEFAULTS[k] === 'boolean') out[k] = bool(out[k], DEFAULTS[k]);
   out.quality = one(out.quality, DEFAULTS.quality, Object.keys(QUALITY));

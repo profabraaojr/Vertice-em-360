@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildGun, Kit, gunMat, gunEnvironment } from './guns.js';
 import { fabric } from './materiais.js';
 import { damp, lerp, clamp } from './utils.js';
+import { Spring } from './camera.js';
 import { muzzleFlash } from './textures.js';
 import { camoTexture } from './profiles.js';
 import { buildGrenade } from './granadas.js';
@@ -297,9 +298,10 @@ export class ViewModel {
     this.sway = new THREE.Vector2();
     this.bobPhase = 0;
     this.idle = 0;
-    this.kickZ = 0;
-    this.kickRot = 0;
-    this.kickSide = 0;
+    // coice em molas: sobe rápido, passa um pouco do ponto e assenta
+    this.kickZ = new Spring(30, 0.6);
+    this.kickRot = new Spring(24, 0.5);
+    this.kickSide = new Spring(22, 0.5);
     this.slideKick = 0;
     this.switchT = 1;
     this.cycleT = 1;
@@ -470,6 +472,11 @@ export class ViewModel {
     this.inspectT = 0;
   }
 
+  // dano: a arma também sente a pancada (k negativo = veio da esquerda)
+  jolt(k) {
+    this.kickSide.hit(0.05 * k); this.kickRot.hit(0.03 * Math.abs(k));
+  }
+
   fire(strength = 1) {
     const d = this.def;
     if (!d) return;
@@ -479,13 +486,13 @@ export class ViewModel {
     if (mz) {
       this.muzzleIdx = 1 - this.muzzleIdx;
       mz[this.muzzleIdx].add(this.flash);
-      this.kickSide += (this.muzzleIdx ? -1 : 1) * 0.006;
+      this.kickSide.hit((this.muzzleIdx ? -1 : 1) * 0.006);
       this.current.fists.punch(this.muzzleIdx);
     }
     const k = mz ? 0.08 : clamp(d.recoil / 2, 0.35, 2.2) * strength;
-    this.kickZ += 0.028 * k;
-    this.kickRot += 0.05 * k;
-    this.kickSide += (Math.random() - 0.5) * 0.02 * k;
+    this.kickZ.hit(0.028 * k);
+    this.kickRot.hit(0.05 * k);
+    this.kickSide.hit((Math.random() - 0.5) * 0.02 * k);
     const quiet = (d.flash ?? 1) < 0.05; // silenciador: sem clarão
     this.flash.visible = !quiet;
     this.flash.material.rotation = Math.random() * Math.PI;
@@ -515,14 +522,12 @@ export class ViewModel {
     this.sway.x = damp(this.sway.x, clamp(-s.mdx * 0.00035, -0.04, 0.04), 9, dt);
     this.sway.y = damp(this.sway.y, clamp(s.mdy * 0.00035, -0.04, 0.04), 9, dt);
     // passos e respiração
-    const moveAmt = s.onGround ? Math.min(1, s.speed / 5) : 0;
-    this.bobPhase += dt * (4 + s.speed * 1.5) * (moveAmt > 0.05 ? 1 : 0);
+    const moveAmt = this.moveAmt = damp(this.moveAmt || 0, s.onGround ? Math.min(1, s.speed / 5) : 0, 10, dt);
+    this.bobPhase = (s.step || 0) * Math.PI; // a arma desce no mesmo instante em que o pé toca o chão
     this.idle += dt;
     const bobAmp = moveAmt * (s.sprint ? 1.8 : 1) * lerp(1, 0.25, s.ads);
     // coice
-    this.kickZ = damp(this.kickZ, 0, 14, dt);
-    this.kickRot = damp(this.kickRot, 0, 12, dt);
-    this.kickSide = damp(this.kickSide, 0, 12, dt);
+    const kz = this.kickZ.step(dt), kr = this.kickRot.step(dt), ks = this.kickSide.step(dt);
     this.slideKick = damp(this.slideKick, 0, 22, dt);
     this.switchT = Math.min(1, this.switchT + dt / 0.45);
     this.cycleT = Math.min(1, this.cycleT + dt / (this.def.cycle || 0.7));
@@ -541,9 +546,9 @@ export class ViewModel {
     py += this.sway.y - Math.abs(Math.cos(this.bobPhase)) * 0.011 * bobAmp + Math.sin(this.idle * 1.7) * 0.0022 * breathe;
     rz += Math.sin(this.bobPhase) * 0.015 * bobAmp;
     rx += Math.sin(this.idle * 1.7 + 0.6) * 0.004 * breathe;
-    pz += this.kickZ;
-    rx += this.kickRot;
-    ry += this.kickSide;
+    pz += kz;
+    rx += kr;
+    ry += ks;
     if (s.crouch) { py -= 0.01 * (1 - a); rz += 0.04 * (1 - a); }
 
     // corrida (as manoplas têm a sua)

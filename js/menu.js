@@ -373,6 +373,7 @@ export class Menu {
     this.ranges = [
       ['set-scale', 'out-scale', 'renderScale', pct],
       ['set-fov', 'out-fov', 'fov', (v) => `${v}°`],
+      ['set-motion', 'out-motion', 'cameraMotion', pct],
       ['set-master', 'out-master', 'master', pct],
       ['set-sfx', 'out-sfx', 'sfx', pct],
       ['set-music', 'out-music', 'music', pct],

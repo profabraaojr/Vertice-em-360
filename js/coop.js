@@ -401,8 +401,7 @@ export function installCoop(Game) {
         const from = this.byId(msg.a) || { pos: new THREE.Vector3(msg.ax, 0, msg.az) };
         this.hud.damage(from, this);
         this.audio.hurt();
-        p.shake = Math.min(1.2, p.shake + msg.amt / 35);
-        p.recoilPitch += Math.min(3, msg.amt * 0.05);
+        p.hurtView(from.pos, msg.amt, this);
         p.health = msg.hp;
         p.lastDamageTime = this.time;
         break;
