@@ -104,6 +104,18 @@ const conferir = (n, ok, d = '') => { if (!ok) falhas++; console.log(ok ? 'ok   
   conferir('anfitrião recusa pedido inválido e a segunda granada', r.rede.join() === '0,0,0,1,1,0');
   conferir('convidado vê o mesmo voo, a explosão e a fumaça', r.explodiu && r.convidado.desvio < 0.3 && r.convidado.antes === 1 && r.convidado.depois === 0 && r.convidado.fumaca === 1, r.convidado.desvio.toFixed(2));
   conferir('sair da partida limpa tudo', r.limpo.join() === '0,0');
+  // treino: a reposição das granadas não pode prender a arma abaixada
+  const tr = await s.page.evaluate(() => {
+    const T = window.T, a = T.app, o = {};
+    for (const mode of ['training', 'ffa']) {
+      T.start({ map: 'ferrugem', mode, bots: 0 }); T.run(4);
+      const p = T.g.player, w = p.weapon, m = w.mag; o[mode] = [p.nadeT > 0, +(a.viewmodel.nadeK || 0).toFixed(2)];
+      a.input.mouse.left = true; T.run(0.5); a.input.mouse.left = false; o[mode].push(m - w.mag);
+      T.press('KeyR'); T.run(0.1); T.release('KeyR'); T.run(w.def.reload + 0.3); o[mode].push(w.mag === w.def.mag);
+    }
+    return o;
+  });
+  conferir('no treino a arma aparece, atira e recarrega', ['training', 'ffa'].every((k) => !tr[k][0] && tr[k][1] === 0 && tr[k][2] > 0 && tr[k][3]), JSON.stringify(tr));
   if (s.errors.length) falhas++;
   console.log('erros', s.errors.length, [...new Set(s.errors)].slice(0, 5));
   await s.fechar();

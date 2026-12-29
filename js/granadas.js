@@ -245,9 +245,9 @@ export class Grenades {
     }
     // treino: a granada usada volta em alguns segundos
     if (g.config.mode === 'training') for (const c of g.combatants) {
-      if (!c.alive || !c.nades || NADE_IDS.every((k) => c.nades[k] > 0)) { c.nadeT = 5; continue; }
-      c.nadeT = (c.nadeT ?? 5) - dt;
-      if (c.nadeT <= 0) { for (const k of NADE_IDS) c.nades[k] = 1; c.nadeT = 5; }
+      if (!c.alive || !c.nades || NADE_IDS.every((k) => c.nades[k] > 0)) { c.nadeVolta = 5; continue; }
+      c.nadeVolta = (c.nadeVolta ?? 5) - dt;
+      if (c.nadeVolta <= 0) { for (const k of NADE_IDS) c.nades[k] = 1; c.nadeVolta = 5; }
     }
     this.preview(g.player && g.player.alive && g.player.nadeAim ? g.player : null);
   }
