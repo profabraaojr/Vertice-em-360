@@ -14,6 +14,7 @@ const { abrir } = require('./lib.cjs');
     for (let y = 3; y < 48 && !q0; y++) for (let x = 3; x < 48 && !q0; x++) { let livre = true; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) if (P[y + j][x + i] !== '.') livre = false; if (livre) q0 = { x: x * 2 - a.map.half + 1, z: y * 2 - a.map.half + 1 }; }
     const p = { x: q0.x, z: q0.z + 4 }, at = new V(q0.x, 0.001, q0.z), up = new V(0, 1, 0), lado = new V(0, 0, 1);
     const vivos = (q) => q.life.reduce((n, v) => n + (v > 0), 0);
+    a.camera.position.set(p.x, 1.6, p.z); // perto: de longe o jogo solta menos partículas de propósito
     o.sup = {};
     for (const m of ['chao', 'concrete', 'metal', 'wood', 'plastic']) { e.clear(); e.impact(m === 'chao' ? at : new V(p.x, 1.4, p.z - 4), m === 'chao' ? up : lado, m === 'chao' ? 'concrete' : m); o.sup[m] = [S.list.length, vivos(e.soft), vivos(e.glow)]; }
     // explosão: abre, sobe e some

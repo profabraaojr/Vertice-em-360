@@ -12,6 +12,7 @@ import { buildMap, MAPS } from './map.js';
 import { newSeed, cleanSeed } from './gerador.js';
 import { foliageTime, foliageWind, preloadScenery } from './cenario.js';
 import { World } from './physics.js';
+import { setRim } from './luz.js';
 import { Nav } from './nav.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';
@@ -195,6 +196,7 @@ class App {
     this.effects.world = this.world; this.effects.map = this.map;
     this.game.nav = this.nav;
     this.hud.map = this.map;
+    setRim(...this.map.contorno);
     this.applySettings();
   }
 
@@ -205,7 +207,7 @@ class App {
     this.nv = on;
     document.getElementById('app').classList.toggle('nv', on);
     this.sight = undefined;
-    this.map.hemi.intensity = this.map.baseHemi * (on ? 3 : 1);
+    this.map.hemi.intensity = this.map.baseHemi * (on ? 1.6 : 1);
     this.hud.setNightVision(on, this.map.night);
     if (this.audio.ctx) {
       this.audio.beep(on ? 1400 : 700, 0.08, 0.1);
@@ -589,17 +591,18 @@ class App {
       const cl = document.getElementById('app').classList;
       cl.toggle('termica', sight === 'termica');
       cl.toggle('nv', this.nv || sight === 'noturna');
-      if (this.map.night) this.map.hemi.intensity = this.map.baseHemi * (this.nv || sight ? 3 : 1);
+      if (this.map.night) this.map.hemi.intensity = this.map.baseHemi * (this.nv || sight ? 1.6 : 1);
     }
     // miras eletrônicas: a noturna amplia a luz; a térmica escurece o cenário e pinta os corpos de branco
-    const gain = sight === 'termica' ? (this.map.night ? 2.4 : 0.42) : sight === 'noturna' ? (this.map.night ? 4.5 : 0.9) : cine ? cine.gain : this.nv ? 4.5 : 1;
+    const olhos = this.map.olhos;
+    const gain = sight === 'termica' ? (this.map.night ? 2.4 / olhos : 0.42) : sight === 'noturna' ? (this.map.night ? 6 / olhos : 0.9) : cine ? Math.max(1, cine.gain / olhos) : this.nv ? 6 / olhos : 1;
     r.toneMappingExposure = this.map.exposure * gain;
     r.render(this.scene, this.camera);
     if (sight === 'termica') renderHeat(r, this.scene, this.camera, this.game);
     const inGame = (this.state === 'playing' || this.state === 'paused') && this.game.active && this.game.player && this.game.player.alive && !this.game.bulletCam.active && !this.game.cine;
     if (inGame) {
       r.clearDepth();
-      r.toneMappingExposure = this.map.vmLight * (this.nv ? 5 : 1); // a arma acompanha a luz do mapa
+      r.toneMappingExposure = this.map.vmLight * (this.nv ? 3.3 : 1); // a arma acompanha a luz do mapa
       r.render(this.viewmodel.scene, this.viewmodel.camera);
     }
     this.input.endFrame();

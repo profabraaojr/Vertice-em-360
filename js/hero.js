@@ -12,6 +12,7 @@
 //
 // O esqueleto é plano: os ossos são filhos diretos de `body`, e as pernas usam cinemática inversa,
 // com os pés presos ao chão. Sem rede, uma silhueta simples ocupa o lugar até o modelo chegar.
+import { contactShadow } from './luz.js';
 import { fallPose, standUp } from './mortes.js';
 import * as THREE from 'three';
 import { buildGun } from './guns.js';
@@ -102,8 +103,8 @@ function shared(key, make) {
   if (!mats.has(key)) mats.set(key, make());
   return mats.get(key);
 }
-const cloth = (hex, k = 1) => shared(`pano${hex}|${k}`, () => fabric(std({ color: new THREE.Color(hex).multiplyScalar(k), vertexColors: true })));
-const camo = (id) => shared(`camo${id}`, () => fabric(std({ map: camoTexture(id), vertexColors: true })));
+const cloth = (hex, k = 1) => shared(`pano${hex}|${k}`, () => fabric(std({ color: new THREE.Color(hex).multiplyScalar(k), vertexColors: true }), true));
+const camo = (id) => shared(`camo${id}`, () => fabric(std({ map: camoTexture(id), vertexColors: true }), true));
 const gearMat = (hex = 0xffffff) => shared(`equip${hex}`, () => std({ color: hex, vertexColors: true, roughness: 0.85 }));
 
 // Pele: a textura guarda luminância (R), vermelhidão (G) e fios (B); as cores vêm do perfil.
@@ -213,11 +214,11 @@ function makeKitMaterial(part, hex) {
   const woven = name === 'balaclava' || name === 'fleece' || name === 'tela';
   if (kind === 'g') return followWorld(std({ color: 0x20282e, roughness: 0.06, transparent: true, opacity: name === 'gas' ? 0.42 : 0.3, depthWrite: false, side: THREE.DoubleSide }));
   if (kind === 's') return labelMat('S.W.A.T.');
-  if (kind === 'm') return fabric(std({ map: meshTex(), vertexColors: true }));
+  if (kind === 'm') return fabric(std({ map: meshTex(), vertexColors: true }), true);
   const color = new THREE.Color(kind === 'p' || name === 'gas' ? 0x2b2d31 : hex);
   if (hex === 0x18191c && kind === 'c' && name !== 'gas') color.setHex(0x232529); // preto com relevo legível
   if (kind === 'c') color.multiplyScalar(1.3); // a oclusão gravada nos vértices vai até 1/1,3
-  return woven ? fabric(std({ color, vertexColors: true })) : std({ color, vertexColors: true, roughness: 0.5 });
+  return woven ? fabric(std({ color, vertexColors: true }), true) : std({ color, vertexColors: true, roughness: 0.5 });
 }
 
 const BONES = ['pel', 'upp', 'aim', 'head', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'uaL', 'faL', 'haL', 'uaR', 'faR', 'haR'];
@@ -274,6 +275,7 @@ export class HeroModel {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
+    this.root.add(this.disc = contactShadow());
     this.color = color;
     this.style = style;
     this.kind = style ? style.kind : 'soldado';
@@ -516,6 +518,7 @@ export class HeroModel {
     const r = this.root;
     r.position.copy(c.pos);
     r.rotation.y = c.yaw;
+    this.disc.visible = c.alive && c.onGround !== false;
     // de longe, as peças leves bastam
     const far = !c.near && r.position.distanceTo(HeroModel.eye) * HeroModel.zoom > (this.far ? 11 : 12.5);
     if (far !== this.far) { this.far = far; this.showParts(); }

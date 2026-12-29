@@ -6,6 +6,7 @@ import { loadScenery } from './cenario.js';
 import { generate, cleanSeed } from './gerador.js';
 import { roofRise } from './arquitetura.js';
 import { setWorldEnvironment } from './materiais.js';
+import { softness } from './luz.js';
 
 export const CELL = 2;
 // Lado do mapa carregado, em células. Os mapas de combate têm 52 (104 m); o Centro de Treinamento, 36.
@@ -174,7 +175,7 @@ function makeLayout(def) {
 
 export const MAPS = {
   ferrugem: { id: 'ferrugem', name: 'Distrito Ferrugem', tag: 'Dia', theme: 'city', top: TOP_URBAN, ring: 'urban', desc: 'Complexo industrial ao sol: depósitos, escritórios e um pátio de contêineres.' },
-  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob a lua. Quase nada se vê sem os óculos de visão noturna (tecla X).' },
+  noite: { id: 'noite', name: 'Ferrugem à Noite', tag: 'Noturno', theme: 'night', top: TOP_URBAN, ring: 'urban', desc: 'O distrito industrial sob a lua. Nas sombras, os óculos de visão noturna (tecla X) fazem diferença.' },
   selva: { id: 'selva', name: 'Selva Esmeralda', tag: 'Selva', theme: 'jungle', top: TOP_JUNGLE, ring: 'jungle', desc: 'Clareiras entre árvores altas, moitas que escondem, rochas e cabanas de bambu.' },
   estande: { id: 'estande', name: 'Centro de Treinamento', tag: 'Treino', theme: 'range', top: TOP_RANGE, training: true, desc: 'Estande de tiro de longa distância e dojô de cortes em bambu.' },
   ruinas: { id: 'ruinas', name: 'Ruínas de Aruanã', tag: 'Construção antiga', theme: 'ruins', top: TOP_RUINS, ring: 'ruins', desc: 'Templo de pedra ao entardecer: colunatas, câmaras e muros em ruínas.' },
@@ -425,9 +426,10 @@ const THEMES = {
   }),
   night: () => ({
     ...THEMES.city(),
-    sky: 0x04060c, fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0x9db4e0, 1.0], sunGlow: [0.45, 0.55, 0.8],
-    hemi: [0x3a4c74, 0x1c1e26, 0.85], lamp: [0xffc27a, 34, 4], lampGlow: 0xffd08a,
-    decor: 'night', exposure: 1, vmLight: 0.32, botView: 0.55, night: true,
+    sky: 0x04060c, fog: [0x0a0e18, 30, 190], sunDir: [-0.45, 0.72, -0.5], sun: [0xa4bbe8, 1.7], sunGlow: [0.45, 0.55, 0.8],
+    hemi: [0x5a72a8, 0x3a4052, 1.35], lamp: [0xffc27a, 34, 4], lampGlow: 0xffd08a,
+    decor: 'night', exposure: 1, vmLight: 0.48, botView: 0.55, night: true,
+    olhos: 2.1, contorno: [0x86a4e0, 0.34], // quanto o mapa ganhou de luz (óculos, miras e cenas descontam) e luz de contorno dos corpos
     radar: { floor: '#15161a', inner: '#22232a' },
   }),
   jungle: () => ({
@@ -542,7 +544,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   PAD = (N - 36) / 2;
   TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const T = THEMES[def.theme]();
-  setWorldEnvironment(renderer, def.theme, { top: T.sky, horizon: T.fog[0], ground: [T.hemi[1], Math.min(1, T.hemi[2] * 0.45)], glow: T.sunGlow, sunDir: new THREE.Vector3(...T.sunDir).normalize() });
+  setWorldEnvironment(renderer, def.theme, { top: T.sky, horizon: T.fog[0], ground: [T.hemi[1], T.night ? 0.3 : Math.min(1, T.hemi[2] * 0.45)], glow: T.sunGlow, sunDir: new THREE.Vector3(...T.sunDir).normalize() });
   const rng = mulberry32(seed || 77);
   const boxes = []; // colisores {min,max,mat}
   const addCollider = (x0, y0, z0, x1, y1, z1, mat) => boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat });
@@ -825,7 +827,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   sun.castShadow = true;
   const sc = sun.shadow.camera;
   sc.left = -44; sc.right = 44; sc.top = 44; sc.bottom = -44; sc.near = 5; sc.far = 190;
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.00012; // folga pequena: a inclinação da superfície já é compensada em js/luz.js
   sun.shadow.normalBias = 0.03;
   root.add(sun);
   root.add(sun.target);
@@ -836,6 +838,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
   const followSun = (cam, wide) => {
     const ext = wide ? HALF * 1.35 : 34;
     if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
+    softness(sun);
     const tex = (ext * 2) / (sun.shadow.mapSize.x || 1024);
     if (wide) sP.set(0, 0, 0); else sP.set(cam.position.x, 0, cam.position.z);
     const a = Math.round(sP.dot(sR) / tex) * tex, b = Math.round(sP.dot(sU) / tex) * tex, c = sP.dot(sunDir);
@@ -947,7 +950,7 @@ export function buildMap(scene, renderer, mapId = 'ferrugem', low = false, seed 
 
   const out = {
     id: def.id, seed, plan, name: def.name, def, root, boxes, trees: [], walk, teamSpawns, ffaSpawns, sun, hemi, interiorLights, radarImg, radarPPM: PPM, skyDome,
-    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false,
+    night: T.night, exposure: T.exposure, vmLight: T.vmLight, botView: T.botView, baseHemi: T.hemi[2], olhos: T.olhos || 1, contorno: T.contorno || [0x000000, 0], half: HALF, low: !!low, followSun, dispose, dead: false, scenery: false,
   };
   // cenário modelado no Blender (js/cenario.js): substitui os volumes provisórios quando termina de carregar
   Object.assign(spec, { barrels: barrelSpots, trees, bushes, columns });

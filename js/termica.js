@@ -27,7 +27,7 @@ void main() { gl_FragColor = vec4(vec3(0.62 + 0.38 * abs(normalize(vN).z)), 1.0)
   for (const c of game.combatants) {
     if (c === game.player || !c.alive || !c.model || !c.model.root) continue;
     any = true;
-    c.model.root.traverse((o) => { if (o.isMesh) o.layers.enable(LAYER); });
+    c.model.root.traverse((o) => { if (o.isMesh && !o.userData.semCalor) o.layers.enable(LAYER); });
   }
   if (!any) return;
   const { background, overrideMaterial } = scene, mask = camera.layers.mask, auto = r.shadowMap.needsUpdate;

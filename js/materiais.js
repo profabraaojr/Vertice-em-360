@@ -1,6 +1,7 @@
 // Resposta de cada superfície à luz: reflexo do céu do mapa, aspereza e metal lidos da própria textura
 // (tinta, mancha, ferrugem) e tecido sem brilho.
 import * as THREE from 'three';
+import { rim } from './luz.js';
 
 // ---------- reflexo do ambiente ----------
 const cache = new Map();   // um por tema de mapa
@@ -78,10 +79,17 @@ export function surface(m, kind) {
 const DIM = (k) => `material.specularColor *= ${k}; material.specularColorBlended *= ${k}; material.specularF90 *= ${k};`;
 
 // Tecido: espalha a luz, sem ponto de brilho.
-export function fabric(m) {
+// corpo: roupa vista no mundo, que recebe a luz de contorno do mapa (js/luz.js)
+export function fabric(m, corpo = false) {
   m.roughness = 1; m.metalness = 0;
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${DIM('0.12')}`); };
-  m.customProgramCacheKey = () => 'tecido';
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${DIM('0.12')}`);
+    if (!corpo) return;
+    s.uniforms.uContorno = rim.uContorno;
+    s.fragmentShader = `uniform vec3 uContorno;\n${s.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float f = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += uContorno * (0.25 + f * f) * (0.35 + diffuseColor.rgb); }`);
+  };
+  m.customProgramCacheKey = () => (corpo ? 'tecido-corpo' : 'tecido');
   return m;
 }
 
