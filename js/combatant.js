@@ -4,6 +4,7 @@ import { WeaponInstance } from './weapon.js';
 import { WEAPONS } from './config.js';
 import { fitOf } from './acessorios.js';
 import { lerp } from './utils.js';
+import { pisoEm } from './sons.js';
 
 export const STAND_H = 1.8;
 export const CROUCH_H = 1.3;
@@ -75,6 +76,19 @@ export class Combatant {
 
   get weapon() {
     return this.weapons[this.slot];
+  }
+
+  // Passos de quem não é o jogador. Os do inimigo soam mais altos que os da própria equipe.
+  walkSound(dt, game) {
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp < 1.5 || this.crouching || this.crouchT > 0.5 || !this.onGround) return;
+    this.stepDist = (this.stepDist || 0) + sp * dt;
+    if (this.stepDist < (sp > 5.2 ? 2.5 : 2.1)) return;
+    this.stepDist = 0;
+    const L = game.listenerPos;
+    if (this.pos.distanceToSquared(L) > 28 * 28) return;
+    const foe = !game.player || game.isEnemy(game.player, this);
+    game.audio.footstep((sp > 5.2 ? 1.1 : 0.8) * (foe ? 1 : 0.45), this.pos, pisoEm(game.world, game.map, this.pos));
   }
 
   eyeHeight() {

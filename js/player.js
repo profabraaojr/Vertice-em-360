@@ -2,6 +2,7 @@
 import { Combatant, STAND_H, CROUCH_H } from './combatant.js';
 import { settings } from './settings.js';
 import { ViewMotion } from './camera.js';
+import { pisoEm } from './sons.js';
 import { clamp, approach, damp, DEG, lerp } from './utils.js';
 
 const WALK = 4.7;
@@ -47,6 +48,7 @@ export class Player extends Combatant {
     if (slot === this.slot || !this.weapons[slot]) return;
     const w = this.weapon;
     if (w) w.cancelReload();
+    if (game) game.audio.stopReload();
     this.lastSlot = this.slot;
     this.slot = slot;
     this.switchT = 0.45;
@@ -97,6 +99,7 @@ export class Player extends Combatant {
       if (!(this.nades[id] > 0)) { game.audio.dryFire(); continue; }
       this.nadeAim = this.nadeKind = id;
       w.cancelReload(); this.zoomLevel = 0;
+      game.audio.stopReload();
       game.audio.nadePin();
       break;
     }
@@ -193,7 +196,7 @@ export class Player extends Combatant {
     }
     if (!this.climb && !wasGround && this.onGround && vyBefore < -3) {
       this.landKick = Math.min(0.12, -vyBefore * 0.012);
-      game.audio.land(Math.min(0.7, -vyBefore * 0.06));
+      game.audio.land(Math.min(0.7, -vyBefore * 0.06), pisoEm(world, game.map, this.pos));
     }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
 
@@ -204,7 +207,7 @@ export class Player extends Combatant {
         this.stepDist %= 1;
         this.steps = (this.steps + 1) % 1000;
         if (!this.crouching) {
-          game.audio.footstep(this.sprinting ? 0.45 : 0.25);
+          game.audio.footstep(this.sprinting ? 0.42 : 0.24, null, pisoEm(world, game.map, this.pos));
           game.noise(this.pos, this.sprinting ? 16 : 9, this);
         }
       }

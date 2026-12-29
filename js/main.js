@@ -246,7 +246,8 @@ class App {
   }
 
   applyAudio() {
-    this.audio.setVolumes(settings.master, settings.sfx, settings.music);
+    this.audio.setVolumes(settings.master, settings.sfx, settings.music, settings.ambient);
+    if (this.state !== 'playing') this.audio.ambience.stop();
     // no menu as seções se revezam sozinhas; na partida o jogo dita a intensidade
     if (this.state !== 'playing' && this.state !== 'paused') this.audio.setMusicIntensity(null);
     if (!this.audio.ctx) return;

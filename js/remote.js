@@ -84,7 +84,8 @@ export class Proxy extends Combatant {
 
   updateWeapons() { /* o estado das armas vive no computador de quem controla */ }
 
-  update(dt) {
+  update(dt, game = null) {
+    const y0 = this.pos.y;
     if (this.alive && this.hasTarget) {
       const k = 1 - Math.exp(-14 * dt);
       // pequena extrapolação pela velocidade suaviza a cadência da rede
@@ -94,6 +95,12 @@ export class Proxy extends Combatant {
       else this.pos.lerp(this.target, k);
       this.yaw += angleDiff(this.yaw, this.targetYaw) * k;
       this.pitch = lerp(this.pitch, this.targetPitch, k);
+    }
+    if (this.alive && game) {
+      this.onGround = Math.abs(this.pos.y - y0) < 0.02; // no ar não há passo
+      if (this.netReload && !this.reloadHeard && this.netWeapon.reload) game.botReload(this);
+      this.reloadHeard = this.netReload;
+      this.walkSound(dt, game);
     }
     if (this.netReload) this.netReloadT += dt;
     this.netSince = (this.netSince ?? 10) + dt;

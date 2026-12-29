@@ -1,21 +1,35 @@
-// Áudio sintetizado com Web Audio: disparos, recargas, passos, impactos, interface e música.
+// Áudio sintetizado com Web Audio: disparos, recargas, passos, impactos, ambiente, interface e música.
+//
+// Sons do cenário têm lugar: direção e distância em três dimensões, atraso da propagação, perda de
+// agudos no ar e, atrás de uma parede, um timbre abafado.
+import { VOZES, PISOS, temposRecarga, peso } from './sons.js';
+import { Ambience } from './ambiente.js';
+
+const V_SOM = 340; // m/s
+const HRTF_MAX = matchMedia('(pointer: coarse)').matches ? 5 : 14; // vozes com audição 3D completa ao mesmo tempo
 
 export class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.vol = { master: 0.8, sfx: 0.9, music: 0.45 };
+    this.vol = { master: 0.8, sfx: 0.9, music: 0.45, ambient: 0.6 };
+    this.ambience = new Ambience(this);
+    this.world = null; // paredes que abafam (definido pelo jogo)
+    this.ear = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+    this.hrtf = []; // instantes em que cada voz 3D termina
+    this.seguidos = []; // recargas em curso: o som acompanha quem recarrega
+    this.pe = 1;
+    this.recargas = new Map();
     this.music = null;
-    this.voices = 0;
   }
 
-  init() {
+  init(ctx = null) {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const c = new AC();
+    if (!AC && !ctx) return;
+    const c = ctx || new AC();
     this.ctx = c;
     this.comp = c.createDynamicsCompressor();
     this.comp.threshold.value = -14;
@@ -23,10 +37,18 @@ export class AudioEngine {
     this.master = c.createGain();
     this.sfx = c.createGain();
     this.musicBus = c.createGain();
+    this.ambBus = c.createGain();
+    this.ambBus.connect(this.master);
     this.sfx.connect(this.comp);
     this.musicBus.connect(this.master);
     this.comp.connect(this.master);
-    this.master.connect(c.destination);
+    // teto suave: tiros pesados somados não estouram a saída
+    const teto = c.createWaveShaper(), curva = new Float32Array(4097);
+    for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 4, a = Math.abs(x); curva[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+    teto.curve = curva;
+    const meio = c.createGain();
+    meio.gain.value = 0.25;
+    this.master.connect(meio).connect(teto).connect(c.destination);
     // ruído branco reutilizável
     const len = c.sampleRate * 2;
     const buf = c.createBuffer(1, len, c.sampleRate);
@@ -48,8 +70,8 @@ export class AudioEngine {
     this.applyVolumes();
   }
 
-  setVolumes(master, sfx, music) {
-    this.vol.master = master; this.vol.sfx = sfx; this.vol.music = music;
+  setVolumes(master, sfx, music, ambient = this.vol.ambient) {
+    this.vol.master = master; this.vol.sfx = sfx; this.vol.music = music; this.vol.ambient = ambient;
     this.applyVolumes();
   }
 
@@ -58,11 +80,20 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.vol.master, t, 0.03);
     this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.03);
+    this.ambBus.gain.setTargetAtTime(this.vol.ambient, t, 0.03);
     this.musicBus.gain.setTargetAtTime(this.vol.music * 0.5, t, 0.03);
   }
 
   updateListener(pos, fwd) {
+    const h = Math.hypot(fwd.x, fwd.z) || 1, E = this.ear;
+    E.x = pos.x; E.y = pos.y; E.z = pos.z; E.fx = fwd.x / h; E.fz = fwd.z / h;
+    this.yaw = Math.atan2(-E.fx, -E.fz);
     if (!this.ctx) return;
+    if (this.seguidos.length) {
+      const now = this.ctx.currentTime;
+      this.seguidos = this.seguidos.filter((s) => s.ate > now);
+      for (const s of this.seguidos) this.move(s.p, s.quem.pos);
+    }
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
     if (l.positionX) {
@@ -75,21 +106,58 @@ export class AudioEngine {
     }
   }
 
+  move(p, pos) {
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y + 1; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y + 1, pos.z);
+  }
+
+  // Dentro de um cômodo a reverberação cresce.
+  setRoom(k) {
+    if (this.ctx) this.reverbGain.gain.setTargetAtTime(0.2 + 0.32 * k, this.ctx.currentTime, 0.15);
+  }
+
+  // Como o som em pos chega ao ouvido: distância, parede no caminho e lado (à frente ou atrás).
+  path(pos) {
+    const E = this.ear, dx = pos.x - E.x, dy = pos.y - E.y, dz = pos.z - E.z, d = Math.hypot(dx, dy, dz);
+    const y = Math.max(pos.y, 1.2); // um som no chão contorna caixas e muretas baixas
+    const wall = d > 1.5 && !!this.world && !this.world.clear(E.x, E.y, E.z, pos.x, y, pos.z);
+    const back = d > 0.5 ? Math.max(0, -(dx * E.fx + dz * E.fz) / d) : 0;
+    const side = d > 0.5 ? (dz * E.fx - dx * E.fz) / d : 0; // 1 = à direita
+    let hz = 20000 * Math.exp(-d / 55) * Math.pow(0.09, back);
+    if (wall) hz = Math.min(hz, 1000 - Math.min(350, d * 10));
+    return { d, wall, back, side, hz: Math.max(450, hz), gain: wall ? 0.68 : 1 };
+  }
+
+  // Instante em que o som de pos chega ao ouvido.
+  arrive(pos) {
+    const E = this.ear;
+    return this.ctx.currentTime + (pos ? Math.hypot(pos.x - E.x, pos.y - E.y, pos.z - E.z) / V_SOM : 0);
+  }
+
   // Saída posicional (com pos) ou direta.
-  out(pos, reverb = false) {
+  out(pos, reverb = false, dur = 0.6, perto = 4) {
     const c = this.ctx;
     let node = this.sfx;
     if (pos) {
+      const now = c.currentTime, w = this.path(pos);
       const p = c.createPanner();
-      p.panningModel = 'equalpower';
+      let d3 = false;
+      this.hrtf = this.hrtf.filter((t) => t > now);
+      if (this.hrtf.length < HRTF_MAX) { d3 = true; p.panningModel = 'HRTF'; this.hrtf.push(now + dur); } else p.panningModel = 'equalpower';
       p.distanceModel = 'inverse';
-      p.refDistance = 4;
+      p.refDistance = perto; // m: até aqui o volume é o da fonte
       p.maxDistance = 150;
       p.rolloffFactor = 1.1;
       if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
-      p.connect(this.sfx);
+      // reforça a diferença entre os ouvidos, que o modelo 3D sozinho deixa tímida nos graves
+      if (d3 && c.createStereoPanner) { const s = c.createStereoPanner(); s.pan.value = w.side * 0.4; p.connect(s).connect(this.sfx); } else p.connect(this.sfx);
       if (reverb) p.connect(this.reverb);
-      node = p;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = Math.min(w.hz, c.sampleRate * 0.45); f.Q.value = 0.5;
+      const g = c.createGain();
+      g.gain.value = w.gain;
+      g.connect(f).connect(p);
+      g.panner = p;
+      node = g;
     } else if (reverb) {
       const g = c.createGain();
       g.connect(this.sfx);
@@ -131,18 +199,22 @@ export class AudioEngine {
     o.stop(t + dur + 0.02);
   }
 
-  // Disparo: estalo filtrado + baque grave + cauda de ambiência.
+  // Disparo: estalo, corpo da arma, baque grave, mecanismo, cauda e eco. O timbre vem de VOZES.
   shot(p, pos = null, vol = 1) {
     if (!this.ctx) return;
     if (p.laser) { this.laser(p, pos, vol); return; }
-    const t = this.ctx.currentTime;
-    const dest = this.out(pos, true);
-    const g = vol * p.gain;
-    this.noiseBurst(dest, t, p.decay, 'lowpass', p.freq * (p.suppressed ? 2.5 : 5), g, 0.7, p.freq * 0.5);
-    if (!p.suppressed) this.noiseBurst(dest, t, 0.03, 'highpass', 3000, g * 0.5);
+    const v = VOZES[p.id] || VOZES.tempest, quiet = !!p.suppressed;
+    const t = this.arrive(pos), far = pos ? t - this.ctx.currentTime > 0.13 : false; // além de uns 45 m só chega o principal
+    const dest = this.out(pos, true, 0.4 + (p.tail || 0));
+    const g = vol * p.gain, dec = p.decay * (v.dura || 1), k = v.tom * (0.97 + Math.random() * 0.06); // dois tiros nunca saem idênticos
+    this.noiseBurst(dest, t, dec, 'lowpass', p.freq * k * (quiet ? 2.5 : 5), g, 0.7, p.freq * k * 0.5);
+    if (!quiet) this.noiseBurst(dest, t, 0.03, 'highpass', v.est[0], g * v.est[1]);
     else this.noiseBurst(dest, t + 0.004, 0.05, 'bandpass', 1400, g * 0.35, 1.2); // "tchum" abafado do supressor
-    this.tone(dest, t, p.decay * 0.9, 'sine', p.low * 2.2, p.low * 0.45, g * 0.9);
+    this.noiseBurst(dest, t, dec * 0.8, 'bandpass', v.corpo[0] * k, g * v.corpo[2] * (quiet ? 0.45 : 1), v.corpo[1], v.corpo[0] * k * 0.7);
+    this.tone(dest, t, dec * 0.9, 'sine', p.low * k * 2.2, p.low * k * 0.45, g * 0.9);
+    if (v.mec && !far) this.click(t + v.mec[1], v.mec[0], v.mec[2] * Math.min(1, vol), dest);
     if (p.tail) this.noiseBurst(dest, t + 0.02, p.tail, 'lowpass', 900, g * 0.18, 0.5, 200);
+    if (v.eco && !quiet) this.noiseBurst(dest, t + v.eco[0], 0.16 + v.eco[0], 'lowpass', 1300 * k, g * v.eco[1], 0.6, 260);
   }
 
   // Metralhadora rotativa (Ciclone R6): zumbido do motor elétrico que sobe com a rotação (contínuo; level de 0 a 1).
@@ -192,8 +264,8 @@ export class AudioEngine {
   // Explosão: estrondo grave, estalo e cauda longa (com eco nos espaços abertos)
   explosion(pos = null, near = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const dest = this.out(pos, true);
+    const t = this.arrive(pos);
+    const dest = this.out(pos, true, 2.2);
     const g = 1.3 + near * 0.6;
     this.noiseBurst(dest, t, 0.06, 'highpass', 2500, g * 0.5);
     this.noiseBurst(dest, t, 1.4, 'lowpass', 1200, g, 0.6, 90);
@@ -272,47 +344,72 @@ export class AudioEngine {
     this.tone(dest, t, 0.02, 'square', f * 0.4, f * 0.2, g * 0.12);
   }
 
-  reload(def, pos = null) {
+  // Recarga: cada peça soa no instante em que a mão a toca. quem: bot ou jogador remoto (o som o acompanha).
+  reload(def, quem = null) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const r = def.reload;
-    const dest = pos ? this.out(pos) : this.sfx;
-    const v = pos ? 0.5 : 1;
+    const t = this.ctx.currentTime, r = def.reload;
+    const bus = quem ? this.out(quem.pos, false, r) : this.ctx.createGain();
+    if (!quem) bus.connect(this.sfx);
+    else this.seguidos.push({ p: bus.panner, quem, ate: t + r });
+    const v = quem ? 0.85 : 1;
+    this.stopReload(quem);
+    this.recargas.set(quem || this, bus);
     if (def.model.type === 'gauntlet') {
       // células de energia: descarga, encaixe e zumbido de recarga crescente
-      this.noiseBurst(dest, t + 0.05, 0.2, 'bandpass', 2000, 0.15 * v, 2, 400);
-      this.click(t + r * 0.35, 2600, 0.22 * v, dest);
-      this.tone(dest, t + r * 0.4, r * 0.55, 'sawtooth', 180, 1400, 0.06 * v);
-      this.tone(dest, t + r * 0.4, r * 0.55, 'sine', 360, 2800, 0.05 * v);
-      this.tone(dest, t + r * 0.95, 0.15, 'sine', 1760, 1760, 0.12 * v);
+      this.noiseBurst(bus, t + 0.05, 0.2, 'bandpass', 2000, 0.15 * v, 2, 400);
+      this.click(t + r * 0.35, 2600, 0.22 * v, bus);
+      this.tone(bus, t + r * 0.4, r * 0.55, 'sawtooth', 180, 1400, 0.06 * v);
+      this.tone(bus, t + r * 0.4, r * 0.55, 'sine', 360, 2800, 0.05 * v);
+      this.tone(bus, t + r * 0.95, 0.15, 'sine', 1760, 1760, 0.12 * v);
       return;
     }
-    if (def.model.type === 'shotgun') {
-      for (const u of [0.17, 0.35, 0.53, 0.71]) this.click(t + r * u, 1800, 0.22 * v, dest); // mesmos tempos do gesto (arms.js)
-      this.click(t + r * 0.9, 1200, 0.3 * v, dest);
-      this.click(t + r * 0.95, 2200, 0.25 * v, dest);
-      return;
-    }
-    this.click(t + r * 0.12, 2400, 0.22 * v, dest); // trava
-    this.noiseBurst(dest, t + r * 0.18, 0.12, 'bandpass', 900, 0.12 * v, 1.2); // carregador saindo
-    this.click(t + r * 0.6, 1600, 0.3 * v, dest); // carregador entrando
-    this.click(t + r * 0.64, 2800, 0.2 * v, dest);
-    this.click(t + r * 0.85, 1300, 0.28 * v, dest); // ferrolho
-    this.click(t + r * 0.9, 3200, 0.2 * v, dest);
+    const m = peso(def);
+    for (const [u, peca] of temposRecarga(def)) this.part(bus, t + r * u, peca, m, v);
   }
 
-  bolt() {
+  // Morreu, trocou de arma ou largou a recarga no meio: as peças que faltavam não soam.
+  stopReload(quem = null) {
+    const k = quem || this, g = this.recargas.get(k);
+    if (!g) return;
+    this.recargas.delete(k);
+    g.gain.cancelScheduledValues(this.ctx.currentTime);
+    g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+  }
+
+  // Uma peça da arma em movimento. m: peso (graves e volume).
+  part(d, t, peca, m = 1, v = 1) {
+    const f = 1 / m, g = v * Math.min(1.25, 0.8 + m * 0.2);
+    switch (peca) {
+      case 'destrava': this.click(t, 3000 * f, 0.2 * g, d); break;
+      case 'solta': this.click(t, 2500 * f, 0.24 * g, d); this.noiseBurst(d, t + 0.03, 0.12, 'bandpass', 950 * f, 0.18 * g, 1.2, 600 * f); break;
+      case 'encaixa': this.noiseBurst(d, t - 0.05, 0.05, 'bandpass', 1300 * f, 0.14 * g, 1.4); this.click(t, 1500 * f, 0.42 * g, d); this.tone(d, t, 0.07, 'triangle', 300 * f, 170 * f, 0.18 * g); this.click(t + 0.03, 2900 * f, 0.2 * g, d); break;
+      case 'corredica': this.noiseBurst(d, t - 0.05, 0.05, 'bandpass', 2400 * f, 0.16 * g, 1.6, 3400 * f); this.click(t, 2200 * f, 0.4 * g, d); this.tone(d, t, 0.06, 'triangle', 900 * f, 620 * f, 0.09 * g); break;
+      case 'abre': this.click(t, 1700 * f, 0.26 * g, d); this.noiseBurst(d, t + 0.01, 0.09, 'bandpass', 1500 * f, 0.22 * g, 1.5, 900 * f); break;
+      case 'fecha': this.noiseBurst(d, t - 0.05, 0.05, 'bandpass', 1000 * f, 0.18 * g, 1.5, 1700 * f); this.click(t, 1250 * f, 0.42 * g, d); this.click(t + 0.025, 3100 * f, 0.2 * g, d); break;
+      case 'cartucho': this.noiseBurst(d, t - 0.05, 0.07, 'bandpass', 1900 * f, 0.14 * g, 1.8, 1100 * f); this.click(t, 1700 * f, 0.3 * g, d); break;
+      case 'tambor': this.click(t, 2700 * f, 0.32 * g, d); for (let i = 1; i < 4; i++) this.click(t + i * 0.035, 4200 * f, 0.1 * g, d); break;
+      case 'capsulas': for (let i = 0; i < 5; i++) this.tone(d, t + i * 0.045 + Math.random() * 0.02, 0.12, 'sine', 3600 + Math.random() * 1500, 3400, 0.05 * g); break;
+      case 'cartuchos': for (let i = 0; i < 3; i++) this.click(t + i * 0.02, (2000 + i * 500) * f, 0.24 * g, d); break;
+      case 'desliza': this.noiseBurst(d, t, 0.3, 'bandpass', 700, 0.24 * g, 1.2, 1300); break;
+      case 'fita': for (let i = 0; i < 6; i++) this.click(t + i * 0.05, 2300 + i * 130, 0.15 * g, d); break;
+      default: break;
+    }
+  }
+
+  // Ferrolho manual depois do tiro, no ritmo do gesto (dur: ciclo da arma).
+  bolt(def = null) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.click(t + 0.25, 1400, 0.22);
-    this.click(t + 0.45, 2600, 0.2);
+    const t = this.ctx.currentTime, d = (def && def.cycle) || 0.7, m = def ? peso(def) : 1;
+    this.part(this.sfx, t + d * 0.24, 'destrava', m);
+    this.part(this.sfx, t + d * 0.36, 'abre', m);
+    this.part(this.sfx, t + d * 0.72, 'fecha', m);
   }
 
   pump() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.noiseBurst(this.sfx, t + 0.18, 0.08, 'bandpass', 1100, 0.25, 2);
-    this.click(t + 0.32, 1500, 0.25);
+    this.part(this.sfx, t + 0.2, 'abre', 1.2);
+    this.part(this.sfx, t + 0.44, 'fecha', 1.2);
   }
 
   switchWeapon() {
@@ -327,20 +424,30 @@ export class AudioEngine {
     this.click(this.ctx.currentTime, 4200, 0.12);
   }
 
-  footstep(vol = 0.3, pos = null) {
+  // Passo: o timbre é o do piso, e os dois pés soam um pouco diferentes.
+  footstep(vol = 0.3, pos = null, piso = 'terra') {
     if (!this.ctx) return;
+    const P = PISOS[piso] || PISOS.terra, dest = pos ? this.out(pos, false, 0.35, 6) : this.sfx;
     const t = this.ctx.currentTime;
-    const dest = pos ? this.out(pos) : this.sfx;
-    const f = 280 + Math.random() * 260;
-    this.noiseBurst(dest, t, 0.09, 'lowpass', f * 3, vol, 1, f);
-    this.noiseBurst(dest, t + 0.01, 0.05, 'highpass', 2500, vol * 0.15);
+    this.pe = -this.pe;
+    this.strike(dest, t, P, vol, (1 + this.pe * 0.045) * (0.94 + Math.random() * 0.12));
   }
 
-  land(vol = 0.5) {
+  strike(dest, t, P, vol, k) {
+    vol *= P.nivel || 1;
+    const [bf, bd, bg] = P.baque, [st, sf, sq, sd, sg] = P.solado, [rf, ra, rd, rg] = P.raspar;
+    this.tone(dest, t, bd, 'sine', bf * k, bf * 0.55, vol * bg);
+    this.noiseBurst(dest, t, sd, st, sf * k, vol * sg, sq, sf * k * 0.6);
+    this.noiseBurst(dest, t + ra, rd, 'highpass', rf * k, vol * rg);
+    if (P.toca) P.toca.forEach((f, i) => this.tone(dest, t, 0.2 - i * 0.04, 'sine', f * k, f * k * 0.97, (vol * 0.42) / (i + 1)));
+  }
+
+  land(vol = 0.5, piso = 'terra', pos = null) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.noiseBurst(this.sfx, t, 0.15, 'lowpass', 600, vol, 1, 120);
-    this.tone(this.sfx, t, 0.12, 'sine', 120, 50, vol * 0.6);
+    const t = this.ctx.currentTime, dest = pos ? this.out(pos, false, 0.4) : this.sfx;
+    this.noiseBurst(dest, t, 0.15, 'lowpass', 600, vol, 1, 120);
+    this.tone(dest, t, 0.12, 'sine', 120, 50, vol * 0.6);
+    this.strike(dest, t + 0.012, PISOS[piso] || PISOS.terra, vol * 0.9, 0.9);
   }
 
   jump() {

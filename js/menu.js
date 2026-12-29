@@ -376,6 +376,7 @@ export class Menu {
       ['set-motion', 'out-motion', 'cameraMotion', pct],
       ['set-master', 'out-master', 'master', pct],
       ['set-sfx', 'out-sfx', 'sfx', pct],
+      ['set-ambient', 'out-ambient', 'ambient', pct],
       ['set-music', 'out-music', 'music', pct],
       ['set-sens', 'out-sens', 'sensitivity', (v) => v.toFixed(2)],
       ['set-touch', 'out-touch', 'touchSens', (v) => v.toFixed(2)],

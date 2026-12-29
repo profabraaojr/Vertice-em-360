@@ -201,6 +201,7 @@ export function installCoop(Game) {
         }
         if (def.pellets > 1 && r.hits > hitsBefore) r.hits = hitsBefore + 1;
         this.fxEndShot(r, def, r.model.muzzleWorld(_m));
+        if (this.listenerPos.distanceToSquared(_m) < 120 * 120) this.audio.shot(def.sound, _m, 1); // o anfitrião também ouve o convidado
         r.spottedUntil = Math.max(r.spottedUntil, this.time + 1.2 * (def.spotted ?? 1));
         this.noise(_o, def.noise ?? 50, r);
         break;
@@ -355,6 +356,7 @@ export function installCoop(Game) {
           }
           const wasAlive = c.alive;
           c.alive = !!e[7];
+          if (wasAlive && !c.alive) this.audio.stopReload(c);
           c.health = e[8];
           c.spawnProtect = e[19] ? 1 : 0;
           if (c.alive && !wasAlive) c.teleport(e[1], e[3], e[4]);
@@ -389,6 +391,7 @@ export function installCoop(Game) {
       case 'died': {
         const killer = this.byId(msg.k);
         p.alive = false;
+        this.audio.stopReload();
         p.health = 0;
         p.zoomLevel = 0;
         p.respawnTimer = msg.rt == null ? Infinity : msg.rt;
@@ -568,7 +571,7 @@ export function installCoop(Game) {
         if (inp.mouse.leftPressed) this.spectateIdx++;
       }
     }
-    for (const c of this.combatants) if (c !== p) c.update(dt);
+    for (const c of this.combatants) if (c !== p) c.update(dt, this);
     this.world.separate(this.combatants, dt, (c) => c !== p);
     this.ordnance.update(dt);
     this.grenades.update(dt);

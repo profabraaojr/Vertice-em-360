@@ -328,17 +328,7 @@ export class Bot extends Combatant {
       this.stuckTimer = 0;
     }
 
-    // passos audíveis perto do jogador
-    const sp = Math.hypot(this.vel.x, this.vel.z);
-    if (sp > 1.5 && !this.crouching) {
-      this.stepDist += sp * dt;
-      if (this.stepDist > 2.3) {
-        this.stepDist = 0;
-        const L = game.listenerPos;
-        if (L && this.pos.distanceToSquared(L) < 22 * 22) game.audio.footstep(0.55, this.pos);
-      }
-    }
-
+    this.walkSound(dt, game);
     this.model.update(dt, this);
   }
 

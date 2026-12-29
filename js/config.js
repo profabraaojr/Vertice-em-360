@@ -517,3 +517,6 @@ export const MODE_INFO = {
     desc: 'Campo livre contra bots que renascem continuamente. Munição de reserva infinita e estatísticas de precisão.',
   },
 };
+
+// o áudio reconhece a arma pelo identificador (js/sons.js)
+for (const id in WEAPONS) WEAPONS[id].sound.id = id;

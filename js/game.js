@@ -16,6 +16,7 @@ import { BulletCam } from './bulletcam.js';
 import { Ordnance, HeavyPickups } from './ordnance.js';
 import { Grenades } from './granadas.js';
 import { settings } from './settings.js';
+import { coberto } from './sons.js';
 import { cellToWorld } from './map.js';
 import { DEG, rand, pick, shuffle, clamp, lerp, damp, rayAABB, release } from './utils.js';
 import { installCoop, EMPTY_INPUT } from './coop.js';
@@ -627,7 +628,7 @@ export class Game {
     p.recoilYaw = clamp(p.recoilYaw, -6, 6);
     if (!def.spin || w.shotsFired % 2) this.audio.shot(def.sound, null, 1);
     if (def.model.type === 'shotgun') this.audio.pump();
-    if (def.model.type === 'sniper') this.audio.bolt();
+    if (def.model.type === 'sniper' || def.action === 'bolt') this.audio.bolt(def);
     this.viewmodel.fire();
     p.view.shot(def.recoil, p.ads);
     if ((def.flash ?? 1) > 0.05) this.effects.playerMuzzleLight(muzzleCopy, !!def.beam);
@@ -799,7 +800,7 @@ export class Game {
   }
 
   botReload(b) {
-    if (this.listenerPos.distanceToSquared(b.pos) < 15 * 15) this.audio.reload(b.weapon.def, b.pos);
+    if (this.listenerPos.distanceToSquared(b.pos) < 22 * 22) this.audio.reload(b.weapon.def, b);
   }
 
   applyDamage(victim, dmg, attacker, part, dir, def) {
@@ -838,6 +839,7 @@ export class Game {
     victim.death = plan;
     this.effects.deaths.play(this, victim, plan);
     victim.alive = false;
+    this.audio.stopReload(victim.isPlayer ? null : victim);
     if (this.pickups) this.pickups.onDeath(victim);
     victim.deaths++;
     victim.deathTime = this.time;
@@ -918,7 +920,7 @@ export class Game {
       if (inp.mouse.leftPressed) this.spectateIdx++;
     }
     // convidados (corpo visível e caixas de acerto no anfitrião)
-    for (const c of this.combatants) if (c.isRemote) c.update(dt);
+    for (const c of this.combatants) if (c.isRemote) c.update(dt, this);
     // bots
     for (const b of this.bots) {
       if (b.alive) b.updateWeapons(dt);
@@ -1013,8 +1015,20 @@ export class Game {
     this.listenerPos.copy(this.camera.position);
     this.camera.getWorldDirection(_look);
     this.audio.updateListener(this.listenerPos, _look);
+    this.soundscape(dt);
 
     this.hud.update(this, dt);
+  }
+
+  // Som ambiente e acústica do lugar onde está o ouvinte.
+  soundscape(dt) {
+    const a = this.audio;
+    if (!a.ctx) return;
+    this.roofT = (this.roofT || 0) - dt;
+    if (this.roofT <= 0) { this.roofT = 0.2; this.roofed = coberto(this.world, this.listenerPos); a.setRoom(this.roofed ? 1 : 0); }
+    a.world = this.world;
+    a.ambience.start(this.map.def.theme);
+    a.ambience.update(dt, this.wind.speed, this.roofed);
   }
 
   spectateTarget() {
